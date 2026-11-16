@@ -41,6 +41,15 @@ python aoc.py test 1
 # run against your real input
 python aoc.py solve 1
 
+# submit part 1 (runs your solution and submits its "Part 1:" output, or pass an explicit answer).
+# On success the puzzle text is re-fetched, so part 2 shows up in data/puzzles/day01.txt.
+python aoc.py submit 1 1
+python aoc.py read 1          # now includes part two
+python aoc.py submit 1 2
+
+# refresh the puzzle text manually (e.g. after solving on the website)
+python aoc.py fetch 1
+
 # run every scaffolded day against real input and show an overview + timings
 python aoc.py all
 ```

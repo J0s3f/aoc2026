@@ -5,6 +5,8 @@ Commands:
   scaffold <day> [--year Y] [--overwrite]   create solutions/dayNN.sd7 + example/answers files
   download <day> [--year Y]                 fetch puzzle input + statement from adventofcode.com
   read     <day> [--year Y]                 print the saved puzzle statement
+  fetch    <day> [--year Y]                 refresh the puzzle text (shows part 2 once part 1 is solved)
+  submit   <day> <1|2> [answer] [--year Y]  submit an answer (default: run the solution and submit its output)
   today                                      scaffold + download for the current December day
   solve    <day> [--year Y] [--example]      run one day, print Part 1 / Part 2 + timing
   test     <day> [--year Y]                  run one day against the example, check against data/answers
@@ -21,6 +23,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -74,14 +77,16 @@ def get_session() -> str:
     )
 
 
-def http_get(url: str, session: str) -> bytes:
-    req = urllib.request.Request(
-        url,
-        headers={
-            "Cookie": f"session={session}",
-            "User-Agent": f"{REPO_HINT} (personal Advent of Code harness)",
-        },
-    )
+def http_get(url: str, session: str, form: dict | None = None) -> bytes:
+    headers = {
+        "Cookie": f"session={session}",
+        "User-Agent": f"{REPO_HINT} (personal Advent of Code harness)",
+    }
+    body = None
+    if form is not None:
+        body = urllib.parse.urlencode(form).encode()
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
+    req = urllib.request.Request(url, data=body, headers=headers)
     try:
         with urllib.request.urlopen(req) as resp:
             return resp.read()
@@ -92,9 +97,9 @@ def http_get(url: str, session: str) -> bytes:
 
 def html_to_text(html: bytes) -> str:
     text = html.decode("utf-8", "replace")
-    m = re.search(r'<article[^>]*>(.*?)</article>', text, re.S)
-    if m:
-        text = m.group(1)
+    articles = re.findall(r'<article[^>]*>(.*?)</article>', text, re.S)
+    if articles:
+        text = "\n".join(articles)
     text = re.sub(r"<(script|style)[^>]*>.*?</\1>", "", text, flags=re.S)
     text = re.sub(r"</(h\d|p|pre|li|ul|ol)>|<li[^>]*>", lambda m: m.group(0) + "\n", text)
     text = re.sub(r"<[^>]+>", "", text)
@@ -150,16 +155,61 @@ def cmd_download(day: int, year: int) -> None:
     input_file.write_bytes(body)
     print(f"downloaded input -> {input_file} ({len(body)} bytes)")
 
+    cmd_fetch(day, year)
+
+
+def cmd_fetch(day: int, year: int) -> None:
+    """Refresh only the puzzle text (part 2 appears here once part 1 is accepted)."""
+    session = get_session()
+    PUZZLES.mkdir(parents=True, exist_ok=True)
+    puzzle_file = PUZZLES / f"day{day_str(day)}.txt"
     html = http_get(f"https://adventofcode.com/{year}/day/{day}", session)
-    puzzle_file.write_text(html_to_text(html))
-    print(f"downloaded puzzle text -> {puzzle_file}")
+    text = html_to_text(html)
+    puzzle_file.write_text(text, encoding="utf-8")
+    parts = len(re.findall(r"^--- Part Two ---", text, re.M))
+    print(f"fetched puzzle text -> {puzzle_file} (part two {'present' if parts else 'not unlocked'})")
 
 
 def cmd_read(day: int, year: int) -> None:
     puzzle_file = PUZZLES / f"day{day_str(day)}.txt"
     if not puzzle_file.exists():
         sys.exit(f"error: {puzzle_file} not found, run `download {day}` first")
-    print(puzzle_file.read_text())
+    print(puzzle_file.read_text(encoding="utf-8"))
+
+
+def cmd_submit(day: int, year: int, part: int, answer: str | None) -> bool:
+    if answer is None:
+        parts, _, err = run_seed7(
+            SOLUTIONS / f"day{day_str(day)}.sd7", INPUTS / f"day{day_str(day)}.txt"
+        )
+        answer = parts.get(str(part))
+        if err:
+            print(f"solution reported: {err}")
+    if not answer or answer == "?":
+        sys.exit(f"error: no answer for part {part} to submit (got {answer!r})")
+
+    print(f"submitting {year} day {day} part {part}: {answer}")
+    html = http_get(
+        f"https://adventofcode.com/{year}/day/{day}/answer",
+        get_session(),
+        form={"level": str(part), "answer": answer},
+    )
+    reply = html_to_text(html).strip()
+    print(reply.splitlines()[0] if reply else "(empty reply)")
+
+    if "That's the right answer" in reply:
+        print("CORRECT")
+        cmd_fetch(day, year)
+        return True
+    if "not the right answer" in reply:
+        print("WRONG")
+    elif "too recently" in reply:
+        print("RATE-LIMITED: wait and retry")
+    elif "already complete" in reply or "right level" in reply:
+        print("ALREADY SOLVED (or wrong part)")
+    else:
+        print("UNRECOGNIZED REPLY:\n" + reply)
+    return False
 
 
 def cmd_today() -> None:
@@ -293,6 +343,14 @@ def main() -> None:
     p = sub.add_parser("read")
     p.add_argument("day", type=int)
 
+    p = sub.add_parser("fetch")
+    p.add_argument("day", type=int)
+
+    p = sub.add_parser("submit")
+    p.add_argument("day", type=int)
+    p.add_argument("part", type=int, choices=[1, 2])
+    p.add_argument("answer", nargs="?", default=None)
+
     sub.add_parser("today")
 
     p = sub.add_parser("solve")
@@ -312,6 +370,10 @@ def main() -> None:
         cmd_download(args.day, args.year)
     elif args.command == "read":
         cmd_read(args.day, args.year)
+    elif args.command == "fetch":
+        cmd_fetch(args.day, args.year)
+    elif args.command == "submit":
+        sys.exit(0 if cmd_submit(args.day, args.year, args.part, args.answer) else 1)
     elif args.command == "today":
         cmd_today()
     elif args.command == "solve":
