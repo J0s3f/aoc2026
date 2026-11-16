@@ -1,0 +1,14 @@
+# Advent of Code asks solvers not to share their personal inputs or
+# puzzle text: https://old.reddit.com/r/adventofcode/comments/k99rod/
+data/inputs/*
+!data/inputs/.keep
+data/puzzles/*
+!data/puzzles/.keep
+
+# AoC session cookie - never commit this
+.session
+
+# Seed7 build artifacts
+*.exe
+*.o
+*.obj
