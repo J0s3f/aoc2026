@@ -1,0 +1,119 @@
+$ include "seed7_05.s7i";
+
+
+const func array string: readLines (in string: filePath) is func
+  result
+    var array string: lines is 0 times "";
+  local
+    var file: inFile is STD_NULL;
+    var string: line is "";
+  begin
+    inFile := open(filePath, "r");
+    if inFile <> STD_NULL then
+      while hasNext(inFile) do
+        readln(inFile, line);
+        lines &:= line;
+      end while;
+      close(inFile);
+    else
+      writeln("cannot open " <& filePath);
+    end if;
+  end func;
+
+
+const func integer: waypointIndex (in char: c) is func
+  result
+    var integer: idx is 0;
+  local
+    var string: colors is "roygbv";
+    var integer: i is 1;
+  begin
+    for i range 1 to length(colors) do
+      if colors[i] = c then
+        idx := i - 1;
+      end if;
+    end for;
+  end func;
+
+const func string: partOne (in array string: lines) is func
+  result
+    var string: answer is "?";
+  local
+    var string: program is "";
+    var integer: i is 1;
+    var integer: cur is 0;
+    var integer: target is 0;
+    var integer: distance is 0;
+    var integer: total is 0;
+  begin
+    if length(lines) >= 1 then
+      program := trim(lines[1]);
+    end if;
+    for i range 1 to length(program) do
+      target := waypointIndex(program[i]);
+      distance := (target - cur + 6) mod 6;
+      if distance = 0 then
+        distance := 6;
+      end if;
+      total +:= distance;
+      cur := target;
+    end for;
+    answer := str(total);
+  end func;
+
+const func string: partTwo (in array string: lines) is func
+  result
+    var string: answer is "?";
+  local
+    var string: program is "";
+    var array integer: count is 6 times 0;
+    var integer: i is 1;
+    var integer: s is 1;
+    var integer: cur is 0;
+    var integer: t is 0;
+    var integer: d is 0;
+    var integer: bestD is -1;
+    var integer: bestT is 0;
+    var integer: total is 0;
+  begin
+    if length(lines) >= 1 then
+      program := trim(lines[1]);
+    end if;
+    for i range 1 to length(program) do
+      count[waypointIndex(program[i]) + 1] :=
+          count[waypointIndex(program[i]) + 1] + 1;
+    end for;
+    for s range 1 to length(program) do
+      bestD := -1;
+      bestT := 0;
+      for t range 0 to 5 do
+        if count[t + 1] > 0 then
+          d := (t - cur + 6) mod 6;
+          if d = 0 then
+            d := 6;
+          end if;
+          if d > bestD then
+            bestD := d;
+            bestT := t;
+          end if;
+        end if;
+      end for;
+      total +:= bestD;
+      cur := bestT;
+      count[bestT + 1] := count[bestT + 1] - 1;
+    end for;
+    answer := str(total);
+  end func;
+
+const proc: main is func
+  local
+    var array string: lines is 0 times "";
+  begin
+    if length(argv(PROGRAM)) < 1 then
+      writeln("usage: s7 thisFile.sd7 <inputFile>");
+    else
+      lines := readLines(argv(PROGRAM)[1]);
+      writeln("Part 1: " <& partOne(lines));
+      writeln("Part 2: " <& partTwo(lines));
+    end if;
+  end func;
