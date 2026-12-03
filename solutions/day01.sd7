@@ -1,101 +1,75 @@
 $ include "seed7_05.s7i";
+$ include "../lib/aoc.s7i";
 
-const func array integer: loadIds (in string: fileName) is func
+const type: rankedId is new struct
+    var integer: rank is 0;
+    var integer: id is 0;
+  end struct;
+
+const func rankedId: rankedId (in integer: rank, in integer: id) is func
   result
-    var array integer: ids is 0 times 0;
-  local
-    var file: inFile is STD_NULL;
-    var string: line is "";
+    var rankedId: entry is rankedId.value;
   begin
-    inFile := open(fileName, "r");
-    if inFile <> STD_NULL then
-      while hasNext(inFile) do
-        readln(inFile, line);
-        line := trim(line);
-        if line <> "" then
-          ids &:= integer(line);
-        end if;
-      end while;
-      close(inFile);
+    entry.rank := rank;
+    entry.id := id;
+  end func;
+
+const func integer: compare (in rankedId: a, in rankedId: b) is func
+  result
+    var integer: signum is 0;
+  begin
+    signum := compare(a.rank, b.rank);
+    if signum = 0 then
+      signum := compare(a.id, b.id);
     end if;
   end func;
 
-const proc: countFrequencies (in array integer: rawIds,
-    inout array integer: uniqIds, inout array integer: counts) is func
+const type: rankedIds is array rankedId;
+
+const type: idCounts is hash [integer] integer;
+
+const func idCounts: countIds (in array string: lines) is func
+  result
+    var idCounts: counts is idCounts.value;
   local
-    var array integer: sorted is 0 times 0;
-    var integer: i is 1;
-    var integer: j is 1;
+    var string: line is "";
+    var integer: id is 0;
   begin
-    sorted := sort(rawIds);
-    uniqIds := 0 times 0;
-    counts := 0 times 0;
-    while i <= length(sorted) do
-      j := i + 1;
-      while j <= length(sorted) and sorted[j] = sorted[i] do
-        incr(j);
-      end while;
-      uniqIds &:= sorted[i];
-      counts &:= j - i;
-      i := j;
-    end while;
+    for line range lines do
+      line := trim(line);
+      if line <> "" then
+        id := integer(line);
+        if id in counts then
+          incr(counts[id]);
+        else
+          counts @:= [id] 1;
+        end if;
+      end if;
+    end for;
   end func;
 
-const func integer: topThreeProduct (in array integer: uniqIds,
-    in array integer: counts, in boolean: descending) is func
+const func integer: topThreeProduct (in idCounts: counts,
+    in boolean: mostFrequent) is func
   result
     var integer: product is 1;
   local
-    var array integer: ids is 0 times 0;
-    var array integer: cnt is 0 times 0;
-    var integer: i is 1;
-    var integer: j is 1;
-    var integer: curId is 0;
-    var integer: curCnt is 0;
-    var boolean: swapNeeded is FALSE;
-    var boolean: placed is FALSE;
+    var rankedIds: entries is 0 times rankedId.value;
+    var integer: count is 0;
+    var integer: id is 0;
   begin
-    ids := uniqIds;
-    cnt := counts;
-    for i range 2 to length(ids) do
-      curId := ids[i];
-      curCnt := cnt[i];
-      j := i;
-      placed := FALSE;
-      while j > 1 and not placed do
-        if descending then
-          swapNeeded := cnt[j - 1] < curCnt or
-                        (cnt[j - 1] = curCnt and ids[j - 1] > curId);
-        else
-          swapNeeded := cnt[j - 1] > curCnt or
-                        (cnt[j - 1] = curCnt and ids[j - 1] > curId);
-        end if;
-        if swapNeeded then
-          ids[j] := ids[j - 1];
-          cnt[j] := cnt[j - 1];
-          decr(j);
-        else
-          placed := TRUE;
-        end if;
-      end while;
-      ids[j] := curId;
-      cnt[j] := curCnt;
+    for count key id range counts do
+      if mostFrequent then
+        entries &:= rankedId(-count, id);
+      else
+        entries &:= rankedId(count, id);
+      end if;
     end for;
-    product := ids[1] * ids[2] * ids[3];
+    entries := sort(entries);
+    product := entries[1].id * entries[2].id * entries[3].id;
   end func;
 
-const proc: main is func
-  local
-    var string: path is "input.txt";
-    var array integer: ids is 0 times 0;
-    var array integer: uniqIds is 0 times 0;
-    var array integer: counts is 0 times 0;
-  begin
-    if length(argv(PROGRAM)) >= 1 then
-      path := argv(PROGRAM)[1];
-    end if;
-    ids := loadIds(path);
-    countFrequencies(ids, uniqIds, counts);
-    writeln("Part 1: " <& topThreeProduct(uniqIds, counts, TRUE));
-    writeln("Part 2: " <& topThreeProduct(uniqIds, counts, FALSE));
-  end func;
+const func string: partOne (in array string: lines) is
+  return str(topThreeProduct(countIds(lines), TRUE));
+
+const func string: partTwo (in array string: lines) is
+  return str(topThreeProduct(countIds(lines), FALSE));

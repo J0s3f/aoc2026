@@ -1,0 +1,32 @@
+$ include "osfiles.s7i";
+$ include "getf.s7i";
+
+
+const func array string: readLines (in string: filePath) is func
+  result
+    var array string: lines is 0 times "";
+  begin
+    if fileType(filePath) = FILE_REGULAR then
+      lines := readf(filePath);
+    else
+      writeln("cannot open " <& filePath);
+    end if;
+  end func;
+
+
+const func string: partOne (in array string: lines) is forward;
+const func string: partTwo (in array string: lines) is forward;
+
+
+const proc: main is func
+  local
+    var array string: lines is 0 times "";
+  begin
+    if length(argv(PROGRAM)) < 1 then
+      writeln("usage: s7 thisFile.sd7 <inputFile>");
+    else
+      lines := readLines(argv(PROGRAM)[1]);
+      writeln("Part 1: " <& partOne(lines));
+      writeln("Part 2: " <& partTwo(lines));
+    end if;
+  end func;

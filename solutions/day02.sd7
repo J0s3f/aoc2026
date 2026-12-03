@@ -1,61 +1,42 @@
 $ include "seed7_05.s7i";
+$ include "../lib/aoc.s7i";
 
+const string: COLORS is "roygbv";
 
-const func array string: readLines (in string: filePath) is func
+const func integer: waypointIndex (in char: c) is
+  return pred(pos(COLORS, c));
+
+const func integer: stepsTo (in integer: cur, in integer: target) is func
   result
-    var array string: lines is 0 times "";
-  local
-    var file: inFile is STD_NULL;
-    var string: line is "";
+    var integer: distance is 0;
   begin
-    inFile := open(filePath, "r");
-    if inFile <> STD_NULL then
-      while hasNext(inFile) do
-        readln(inFile, line);
-        lines &:= line;
-      end while;
-      close(inFile);
-    else
-      writeln("cannot open " <& filePath);
+    distance := (target - cur) mod length(COLORS);
+    if distance = 0 then
+      distance := length(COLORS);
     end if;
   end func;
 
-
-const func integer: waypointIndex (in char: c) is func
+const func string: program (in array string: lines) is func
   result
-    var integer: idx is 0;
-  local
-    var string: colors is "roygbv";
-    var integer: i is 1;
+    var string: prog is "";
   begin
-    for i range 1 to length(colors) do
-      if colors[i] = c then
-        idx := i - 1;
-      end if;
-    end for;
+    if length(lines) >= 1 then
+      prog := trim(lines[1]);
+    end if;
   end func;
 
 const func string: partOne (in array string: lines) is func
   result
     var string: answer is "?";
   local
-    var string: program is "";
-    var integer: i is 1;
+    var char: waypoint is ' ';
     var integer: cur is 0;
     var integer: target is 0;
-    var integer: distance is 0;
     var integer: total is 0;
   begin
-    if length(lines) >= 1 then
-      program := trim(lines[1]);
-    end if;
-    for i range 1 to length(program) do
-      target := waypointIndex(program[i]);
-      distance := (target - cur + 6) mod 6;
-      if distance = 0 then
-        distance := 6;
-      end if;
-      total +:= distance;
+    for waypoint range program(lines) do
+      target := waypointIndex(waypoint);
+      total +:= stepsTo(cur, target);
       cur := target;
     end for;
     answer := str(total);
@@ -65,10 +46,10 @@ const func string: partTwo (in array string: lines) is func
   result
     var string: answer is "?";
   local
-    var string: program is "";
-    var array integer: count is 6 times 0;
-    var integer: i is 1;
-    var integer: s is 1;
+    var string: prog is "";
+    var array integer: count is 0 times 0;
+    var char: waypoint is ' ';
+    var integer: move is 0;
     var integer: cur is 0;
     var integer: t is 0;
     var integer: d is 0;
@@ -76,22 +57,17 @@ const func string: partTwo (in array string: lines) is func
     var integer: bestT is 0;
     var integer: total is 0;
   begin
-    if length(lines) >= 1 then
-      program := trim(lines[1]);
-    end if;
-    for i range 1 to length(program) do
-      count[waypointIndex(program[i]) + 1] :=
-          count[waypointIndex(program[i]) + 1] + 1;
+    prog := program(lines);
+    count := [0 .. pred(length(COLORS))] times 0;
+    for waypoint range prog do
+      incr(count[waypointIndex(waypoint)]);
     end for;
-    for s range 1 to length(program) do
+    for move range 1 to length(prog) do
       bestD := -1;
       bestT := 0;
-      for t range 0 to 5 do
-        if count[t + 1] > 0 then
-          d := (t - cur + 6) mod 6;
-          if d = 0 then
-            d := 6;
-          end if;
+      for t range 0 to pred(length(COLORS)) do
+        if count[t] > 0 then
+          d := stepsTo(cur, t);
           if d > bestD then
             bestD := d;
             bestT := t;
@@ -100,20 +76,7 @@ const func string: partTwo (in array string: lines) is func
       end for;
       total +:= bestD;
       cur := bestT;
-      count[bestT + 1] := count[bestT + 1] - 1;
+      decr(count[bestT]);
     end for;
     answer := str(total);
-  end func;
-
-const proc: main is func
-  local
-    var array string: lines is 0 times "";
-  begin
-    if length(argv(PROGRAM)) < 1 then
-      writeln("usage: s7 thisFile.sd7 <inputFile>");
-    else
-      lines := readLines(argv(PROGRAM)[1]);
-      writeln("Part 1: " <& partOne(lines));
-      writeln("Part 2: " <& partTwo(lines));
-    end if;
   end func;

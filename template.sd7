@@ -1,29 +1,5 @@
 $ include "seed7_05.s7i";
-
-(* ---- small helper: input is read as an array of lines ----
-   note: seed7_05.s7i already provides `split(stri, delimiter)`
-   for splitting a line into fields. *)
-
-const func array string: readLines (in string: filePath) is func
-  result
-    var array string: lines is 0 times "";
-  local
-    var file: inFile is STD_NULL;
-    var string: line is "";
-  begin
-    inFile := open(filePath, "r");
-    if inFile <> STD_NULL then
-      while hasNext(inFile) do
-        readln(inFile, line);
-        lines &:= line;
-      end while;
-      close(inFile);
-    else
-      writeln(" *** cannot open " <& filePath);
-    end if;
-  end func;
-
-(* ---- solution ---- *)
+$ include "../lib/aoc.s7i";
 
 const func string: partOne (in array string: lines) is func
   result
@@ -39,19 +15,4 @@ const func string: partTwo (in array string: lines) is func
   begin
     # TODO: implement part 2
     answer := "?";
-  end func;
-
-(* ---- entry point: argv(PROGRAM)[1] is the input file path ---- *)
-
-const proc: main is func
-  local
-    var array string: lines is 0 times "";
-  begin
-    if length(argv(PROGRAM)) < 1 then
-      writeln("usage: s7 thisFile.sd7 <inputFile>");
-    else
-      lines := readLines(argv(PROGRAM)[1]);
-      writeln("Part 1: " <& partOne(lines));
-      writeln("Part 2: " <& partTwo(lines));
-    end if;
   end func;

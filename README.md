@@ -60,6 +60,7 @@ All commands accept `--year YYYY` (defaults to 2026, or `$AOC_YEAR`).
 
 ```
 template.sd7          starting point for solutions/dayNN.sd7
+lib/aoc.s7i           shared helpers + `main`; each day only defines partOne/partTwo
 solutions/dayNN.sd7   one Seed7 program per day; reads argv(PROGRAM)[1], prints "Part 1: .." / "Part 2: .."
 data/inputs/          personal puzzle input per day (gitignored, not shared)
 data/examples/         the small example from the puzzle text, pasted in by hand (committed)
