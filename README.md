@@ -9,6 +9,11 @@ drive the Seed7 interpreter instead of Rust binaries.
 
 ## Status
 
+> [!TIP]
+> ### ▶ [Run the solutions in your browser](https://j0s3f.github.io/aoc2026/)
+> Paste your own puzzle input and get both answers from the Seed7 solutions, compiled to
+> WebAssembly. Everything runs locally in your browser, and your input is never uploaded.
+
 <!-- status:start -->
 **6 ⭐** — verified against the example from each puzzle (`python aoc.py check`, run by CI on every push).
 
