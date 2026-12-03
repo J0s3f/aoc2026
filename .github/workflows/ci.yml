@@ -12,9 +12,8 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Seed7 is pinned to a commit in ci/build-seed7.sh (the cache keys hash that file).
-env:
-  EMSDK_VERSION: 7.0.1   # keep in sync with ci/Containerfile
+# Seed7 is pinned to a commit in ci/build-seed7.sh and Emscripten in ci/install-emsdk.sh
+# (the cache keys hash those files). ci/Containerfile uses the same two scripts.
 
 jobs:
   test:
@@ -96,19 +95,35 @@ jobs:
       - name: Install Tailwind CSS + daisyUI
         run: npm ci --prefix web
 
-      - name: Set up Emscripten
-        uses: mymindstorm/setup-emsdk@6ab9eb1bda2574c4ddb79809fc9247783eaf9021  # v14
+      # The Emscripten build of Seed7 saves the environment it was built in
+      # (bin/emcc_env.ini) and its s7c runs emcc from that saved PATH. So emsdk is
+      # installed at a fixed path (~/emsdk, pinned in ci/install-emsdk.sh), never at a
+      # per-run temp dir, and both caches are keyed on that script.
+      - name: Cache Emscripten
+        id: cache-emsdk
+        uses: actions/cache@v4
         with:
-          version: ${{ env.EMSDK_VERSION }}
+          path: ~/emsdk
+          key: emsdk-ubuntu-24.04-${{ hashFiles('ci/install-emsdk.sh') }}
 
-      # s7c.js remembers the emcc environment it was built with (bin/emcc_env.ini),
-      # so the cache key includes the emsdk version.
+      - name: Install Emscripten
+        if: steps.cache-emsdk.outputs.cache-hit != 'true'
+        run: bash ci/install-emsdk.sh ~/emsdk
+
+      - name: Put Emscripten on PATH
+        run: |
+          before=$PATH
+          source ~/emsdk/emsdk_env.sh
+          echo "EMSDK=$EMSDK" >> "$GITHUB_ENV"
+          echo "EMSDK_NODE=$EMSDK_NODE" >> "$GITHUB_ENV"
+          echo "${PATH%":$before"}" | tr ':' '\n' >> "$GITHUB_PATH"
+
       - name: Cache Seed7 (Emscripten build)
         id: cache-seed7-emcc
         uses: actions/cache@v4
         with:
           path: ~/seed7-emcc
-          key: seed7-emcc-${{ env.EMSDK_VERSION }}-${{ hashFiles('ci/build-seed7.sh', 'ci/patches/**') }}
+          key: seed7-emcc-ubuntu-24.04-${{ hashFiles('ci/install-emsdk.sh', 'ci/build-seed7.sh', 'ci/patches/**') }}
 
       - name: Build Seed7 with Emscripten
         if: steps.cache-seed7-emcc.outputs.cache-hit != 'true'

@@ -47,6 +47,20 @@ def compile_day(seed7: Path, src: Path, out_dir: Path) -> None:
         p.unlink()
 
 
+def check_emcc_env(seed7: Path) -> None:
+    """s7c runs emcc from the PATH saved in bin/emcc_env.ini when Seed7 was built.
+    If that emsdk has moved (e.g. a Seed7 build restored from a cache), every compile
+    fails with just "The shell command returned -1", so say what is wrong up front."""
+    env_file = seed7 / "bin" / "emcc_env.ini"
+    if not env_file.exists():
+        return
+    saved = dict(line.split("=", 1) for line in env_file.read_text().splitlines() if "=" in line)
+    emcc_dirs = [d for d in saved.get("PATH", "").split(":") if d and (Path(d) / "emcc").exists()]
+    if not emcc_dirs:
+        sys.exit(f"error: {seed7} was built with emsdk at {saved.get('EMSDK', '?')}, but no emcc "
+                 f"is in the PATH saved in {env_file}; reinstall emsdk at that path or rebuild Seed7")
+
+
 def smoke_test(js: Path, day: str) -> list[str]:
     """Run the wasm build under node against the example; return a list of problems."""
     example = EXAMPLES / f"day{day}.txt"
@@ -89,6 +103,9 @@ def main() -> None:
     args = parser.parse_args()
     if not args.page_only and args.seed7 is None:
         parser.error("--seed7 is required unless --page-only is given")
+
+    if not args.page_only:
+        check_emcc_env(args.seed7.expanduser().resolve())
 
     out = args.out.resolve()
     shutil.rmtree(out, ignore_errors=True)
