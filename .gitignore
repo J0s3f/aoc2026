@@ -12,3 +12,13 @@ data/puzzles/*
 *.exe
 *.o
 *.obj
+_site/
+status.md
+
+# wasm build output (web/build.py)
+solutions/*.js
+solutions/*.wasm
+solutions/*.wasm.map
+__pycache__/
+/web/node_modules/
+_container/

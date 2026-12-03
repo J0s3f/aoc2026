@@ -11,6 +11,9 @@ Commands:
   solve    <day> [--year Y] [--example]      run one day, print Part 1 / Part 2 + timing
   test     <day> [--year Y]                  run one day against the example, check against data/answers
   all      [--year Y]                        run every scaffolded day, print an overview table
+  check    [--year Y] [--readme]             test every day against its example, print a markdown status
+                                            table (--readme: also write it into README.md); exits 1 on
+                                            a wrong answer or crash
 """
 
 import argparse
@@ -36,6 +39,9 @@ EXAMPLES = DATA / "examples"
 PUZZLES = DATA / "puzzles"
 ANSWERS = DATA / "answers"
 SESSION_FILE = ROOT / ".session"
+README = ROOT / "README.md"
+STATUS_START = "<!-- status:start -->"
+STATUS_END = "<!-- status:end -->"
 DEFAULT_YEAR = 2026
 REPO_HINT = "github.com/J0s3f/aoc2026"
 
@@ -293,15 +299,18 @@ def cmd_test(day: int, year: int) -> bool:
     return ok
 
 
-def cmd_all(year: int) -> None:
+def scaffolded_days() -> list[int]:
     if not SOLUTIONS.exists():
-        print("no solutions scaffolded yet")
-        return
-    days = sorted(
+        return []
+    return sorted(
         int(m.group(1))
         for f in SOLUTIONS.glob("day*.sd7")
         if (m := re.match(r"day(\d{2})\.sd7$", f.name))
     )
+
+
+def cmd_all(year: int) -> None:
+    days = scaffolded_days()
     if not days:
         print("no solutions scaffolded yet")
         return
@@ -326,6 +335,92 @@ def cmd_all(year: int) -> None:
         print(f"{day:<4} {p1:<{width1}} {p2:<{width2}} {t:>10}  {status}")
     print("-" * (4 + width1 + width2 + 10 + 12))
     print(f"Total time: {total * 1000:.1f} ms across {len(days)} day(s)")
+
+
+# per-part outcome of `check`: (README symbol, counts as a CI failure)
+STATUS_SYMBOLS = {
+    "solved": ("⭐", False),     # example output matches data/answers
+    "wrong": ("❌", True),       # example output differs from data/answers
+    "error": ("💥", True),       # the solution crashed / printed nothing
+    "unsolved": ("—", False),   # solution still prints "?" (template default)
+    "unchecked": ("❔", False),  # no example or no expected example answer yet
+}
+
+
+def check_day(day: int) -> list[str]:
+    """Run one day against its example; return the status of part 1 and part 2."""
+    example_file = EXAMPLES / f"day{day_str(day)}.txt"
+    if not example_file.exists() or example_file.stat().st_size == 0:
+        return ["unchecked", "unchecked"]
+    answers_file = ANSWERS / f"day{day_str(day)}.json"
+    expected = json.loads(answers_file.read_text()) if answers_file.exists() else {}
+
+    parts, _, err = run_seed7(SOLUTIONS / f"day{day_str(day)}.sd7", example_file)
+    result = []
+    for part_num in ("1", "2"):
+        want = expected.get(f"part{part_num}_example")
+        got = parts.get(part_num)
+        if got is None:
+            status = "error"
+        elif got == "?":
+            status = "unsolved"
+        elif want is None:
+            status = "unchecked"
+        elif str(want) == got:
+            status = "solved"
+        else:
+            status = "wrong"
+        if status in ("error", "wrong"):
+            detail = err if status == "error" else f"expected {want!r}, got {got!r}"
+            print(f"day {day} part {part_num}: {status}: {detail}", file=sys.stderr)
+        result.append(status)
+    return result
+
+
+def status_table(year: int, statuses: dict[int, list[str]]) -> str:
+    stars = sum(s == "solved" for parts in statuses.values() for s in parts)
+    lines = [
+        f"**{stars} ⭐** — verified against the example from each puzzle "
+        "(`python aoc.py check`, run by CI on every push).",
+        "",
+        "| Day | Part 1 | Part 2 | Solution |",
+        "| --: | :----: | :----: | -------- |",
+    ]
+    for day, parts in statuses.items():
+        name = f"day{day_str(day)}.sd7"
+        lines.append(
+            f"| [{day}](https://adventofcode.com/{year}/day/{day}) "
+            f"| {STATUS_SYMBOLS[parts[0]][0]} | {STATUS_SYMBOLS[parts[1]][0]} "
+            f"| [{name}](solutions/{name}) |"
+        )
+    lines += [
+        "",
+        "⭐ example answer matches · ❌ wrong answer · 💥 crashed · — not solved yet · ❔ no expected answer",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def update_readme(table: str) -> bool:
+    """Replace the block between the status markers in README.md; return True if it changed."""
+    text = README.read_text(encoding="utf-8")
+    start, end = text.find(STATUS_START), text.find(STATUS_END)
+    if start == -1 or end == -1 or end < start:
+        sys.exit(f"error: README.md needs a {STATUS_START} ... {STATUS_END} block")
+    new = text[: start + len(STATUS_START)] + "\n" + table + text[end:]
+    if new != text:
+        README.write_bytes(new.encode("utf-8"))
+    return new != text
+
+
+def cmd_check(year: int, readme: bool) -> bool:
+    statuses = {day: check_day(day) for day in scaffolded_days()}
+    table = status_table(year, statuses)
+    sys.stdout.reconfigure(encoding="utf-8")  # emoji on a cp1252 Windows console
+    print(table, end="")
+    if readme:
+        changed = update_readme(table)
+        print(f"README.md {'updated' if changed else 'already up to date'}", file=sys.stderr)
+    return not any(STATUS_SYMBOLS[s][1] for parts in statuses.values() for s in parts)
 
 
 def main() -> None:
@@ -362,6 +457,9 @@ def main() -> None:
 
     sub.add_parser("all")
 
+    p = sub.add_parser("check")
+    p.add_argument("--readme", action="store_true", help="write the status table into README.md")
+
     args = parser.parse_args()
 
     if args.command == "scaffold":
@@ -383,6 +481,8 @@ def main() -> None:
         sys.exit(0 if ok else 1)
     elif args.command == "all":
         cmd_all(args.year)
+    elif args.command == "check":
+        sys.exit(0 if cmd_check(args.year, args.readme) else 1)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,128 @@
+name: CI
+
+# test:  build the native Seed7 interpreter, run every day against its example
+#        (`aoc.py check`) and keep the status table in README.md up to date.
+# pages: build Seed7 with Emscripten, compile every day to WebAssembly and publish
+#        web/index.html to GitHub Pages, where anyone can run the solutions on their
+#        own puzzle input in the browser.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Seed7 is pinned to a commit in ci/build-seed7.sh (the cache keys hash that file).
+env:
+  EMSDK_VERSION: 7.0.1   # keep in sync with ci/Containerfile
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write   # push the refreshed README table
+    steps:
+      - uses: actions/checkout@v4
+
+      # The interpreter has its library path compiled in, so it is cached and
+      # restored at the same absolute path it was built in.
+      - name: Cache Seed7
+        id: cache-seed7
+        uses: actions/cache@v4
+        with:
+          path: ~/seed7
+          key: seed7-native-ubuntu-24.04-${{ hashFiles('ci/build-seed7.sh') }}
+
+      - name: Build Seed7
+        if: steps.cache-seed7.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libx11-dev libncurses-dev
+          bash ci/build-seed7.sh native ~/seed7
+
+      - name: Put s7 on PATH
+        run: echo "$HOME/seed7/bin" >> "$GITHUB_PATH"
+
+      - name: Run all days against their examples
+        id: check
+        run: |
+          set +e
+          python3 aoc.py check --readme > status.md
+          echo "exit=$?" >> "$GITHUB_OUTPUT"
+          cat status.md
+          cat status.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit README status table
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          if git diff --quiet -- README.md; then
+            echo "README.md is up to date"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md
+          git commit -m "Update solved days in README [skip ci]"
+          git push || echo "::warning::could not push README.md (branch moved on); the next run will update it"
+
+      - name: Fail on wrong answers or crashes
+        if: steps.check.outputs.exit != '0'
+        run: |
+          echo "::error::at least one day gives a wrong example answer or crashes (see the summary)"
+          exit 1
+
+  pages:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install Tailwind CSS + daisyUI
+        run: npm ci --prefix web
+
+      - name: Set up Emscripten
+        uses: mymindstorm/setup-emsdk@6ab9eb1bda2574c4ddb79809fc9247783eaf9021  # v14
+        with:
+          version: ${{ env.EMSDK_VERSION }}
+
+      # s7c.js remembers the emcc environment it was built with (bin/emcc_env.ini),
+      # so the cache key includes the emsdk version.
+      - name: Cache Seed7 (Emscripten build)
+        id: cache-seed7-emcc
+        uses: actions/cache@v4
+        with:
+          path: ~/seed7-emcc
+          key: seed7-emcc-${{ env.EMSDK_VERSION }}-${{ hashFiles('ci/build-seed7.sh', 'ci/patches/**') }}
+
+      - name: Build Seed7 with Emscripten
+        if: steps.cache-seed7-emcc.outputs.cache-hit != 'true'
+        run: bash ci/build-seed7.sh emcc ~/seed7-emcc
+
+      - name: Compile the solutions to WebAssembly
+        run: python3 web/build.py --seed7 ~/seed7-emcc --out _site
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4

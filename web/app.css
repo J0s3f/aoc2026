@@ -1,0 +1,8 @@
+/* Source stylesheet for the solver page; `npm run build:css` (or web/build.py)
+   compiles it with the Tailwind CLI into _site/app.css. */
+@import "tailwindcss" source(none);
+@source "./index.html";
+
+@plugin "daisyui" {
+  themes: emerald --default, forest --prefersdark;
+}

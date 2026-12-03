@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Advent of Code 2026 in Seed7, running as WebAssembly</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="flex min-h-screen flex-col bg-base-200">
+<header class="navbar bg-base-100 shadow-sm">
+  <div class="mx-auto flex w-full max-w-4xl items-center justify-between px-2">
+    <span class="text-lg font-bold">AoC 2026 <span class="font-normal text-base-content/60">in Seed7</span></span>
+    <a class="btn btn-ghost btn-sm" href="https://github.com/J0s3f/aoc2026">Source on GitHub</a>
+  </div>
+</header>
+
+<main class="mx-auto w-full max-w-4xl flex-1 space-y-6 p-4 md:p-8">
+  <div>
+    <h1 class="text-3xl font-bold">Run the solutions on your own input</h1>
+    <p class="mt-2 text-base-content/70">These solutions are written in
+      <a class="link link-primary" href="https://seed7.net/">Seed7</a> and compiled to WebAssembly.
+      Paste your own puzzle input to solve it. The code runs in your browser, so your input is
+      never uploaded anywhere.</p>
+  </div>
+
+  <section class="card bg-base-100 shadow">
+    <div class="card-body gap-4">
+      <div class="flex flex-wrap items-end gap-4">
+        <fieldset class="fieldset">
+          <legend class="fieldset-legend">Day</legend>
+          <select id="day" class="select w-36" disabled><option>loading…</option></select>
+        </fieldset>
+        <fieldset class="fieldset">
+          <legend class="fieldset-legend">Input file</legend>
+          <input id="file" type="file" class="file-input" accept=".txt,text/plain">
+        </fieldset>
+        <button id="example" type="button" class="btn btn-outline" disabled>Use example input</button>
+      </div>
+
+      <fieldset class="fieldset">
+        <legend class="fieldset-legend">Puzzle input</legend>
+        <textarea id="input" class="textarea h-56 w-full font-mono text-xs" spellcheck="false"
+                  placeholder="Paste your puzzle input here"></textarea>
+      </fieldset>
+
+      <div class="card-actions items-center">
+        <button id="solve" type="button" class="btn btn-primary" disabled>
+          <span id="spinner" class="loading loading-spinner loading-sm hidden"></span>
+          Solve
+        </button>
+        <span id="status" class="text-sm text-base-content/70" role="status"></span>
+      </div>
+
+      <div id="error" role="alert" class="alert alert-error alert-soft hidden">
+        <span id="errorText"></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="stats stats-vertical w-full bg-base-100 shadow md:stats-horizontal">
+    <div class="stat">
+      <div class="stat-title">Part 1</div>
+      <div id="part1" class="stat-value break-all font-mono text-2xl">—</div>
+    </div>
+    <div class="stat">
+      <div class="stat-title">Part 2</div>
+      <div id="part2" class="stat-value break-all font-mono text-2xl">—</div>
+    </div>
+  </section>
+
+  <details class="collapse collapse-arrow bg-base-100 shadow">
+    <summary class="collapse-title font-medium">Program output</summary>
+    <div class="collapse-content">
+      <pre id="log" class="max-h-60 overflow-auto rounded-box bg-base-200 p-3 text-xs"></pre>
+    </div>
+  </details>
+</main>
+
+<footer class="footer footer-center p-6 text-sm text-base-content/60">
+  <p>Puzzles by <a class="link" href="https://adventofcode.com/2026">Advent of Code</a> ·
+    solutions and this page are an unofficial fan project</p>
+</footer>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const PART_RE = /^Part\s+([12])\s*:\s*(.*)$/;
+const TIMEOUT_MS = 120000;
+let days = [];
+let runId = 0;
+let current = null;  // { id, iframe, timer, started, parts }
+
+function setStatus(text, isError = false) {
+  $("status").textContent = isError ? "" : text;
+  $("errorText").textContent = isError ? text : "";
+  $("error").classList.toggle("hidden", !isError);
+}
+
+function setRunning(running) {
+  $("solve").disabled = running;
+  $("spinner").classList.toggle("hidden", !running);
+}
+
+function selectedDay() {
+  return days.find(d => String(d.day) === $("day").value);
+}
+
+// Each run gets a fresh iframe: a compiled Seed7 program runs `main` once and then
+// shuts its runtime down (EXIT_RUNTIME), so it cannot be called a second time.
+// Inside the iframe, Seed7's pre-js takes the program arguments from the query
+// string of the <script src>, so "dayNN.js?input.txt" runs main with argv[1] = input.txt.
+// The script after it registers a preRun hook that writes that file into Emscripten's
+// in-memory filesystem. Module.preRun is read when the runtime starts, which is after
+// the wasm module has been fetched and instantiated asynchronously, so the hook is
+// always in place in time. FS.writeFile must not be called directly here: before the
+// runtime is initialized it fails halfway and leaves a stream on file descriptor 0,
+// so stdin/stdout/stderr end up on the wrong descriptors and no output appears.
+function runnerDoc(id, script, input) {
+  const json = s => JSON.stringify(s).replace(/</g, "\\u003c");
+  return `<!DOCTYPE html><meta charset="utf-8"><script>
+const RUN = ${id};
+const send = (type, text) => parent.runnerEvent(RUN, type, text);
+const join = args => args.map(String).join(" ");
+console.log = console.info = (...a) => send("out", join(a));
+console.warn = console.error = (...a) => send("err", join(a));
+addEventListener("error", e => send("fail", String(e.message || e)));
+addEventListener("unhandledrejection", e => send("fail", String(e.reason)));
+<\/script>
+<script src=${json(script + "?input.txt")}><\/script>
+<script>
+const INPUT = ${json(input)};
+Module.preRun = [].concat(Module.preRun || [], () => FS.writeFile("/input.txt", INPUT));
+Module.onExit = code => send("exit", String(code));
+Module.onAbort = what => send("fail", "aborted: " + what);
+<\/script>`;
+}
+
+function finish(message, isError) {
+  if (!current) return;
+  clearTimeout(current.timer);
+  current.iframe.remove();
+  current = null;
+  setRunning(false);
+  setStatus(message, isError);
+}
+
+// Called by the runner iframe (same origin, so a direct call instead of postMessage).
+window.runnerEvent = (id, type, text) => {
+  if (!current || id !== current.id) return;
+  if (type === "out" || type === "err") {
+    $("log").textContent += text + "\n";
+    const m = type === "out" && PART_RE.exec(text.trim());
+    if (m) {
+      $("part" + m[1]).textContent = m[2];
+      current.parts[m[1]] = m[2];
+      // onExit normally reports the end; this covers a runtime that stays alive
+      if (current.parts[1] !== undefined && current.parts[2] !== undefined) {
+        clearTimeout(current.timer);
+        current.timer = setTimeout(() => finish("Done.", false), 3000);
+      }
+    }
+  } else if (type === "exit") {
+    const ms = Math.round(performance.now() - current.started);
+    finish(text === "0" ? `Done in ${ms} ms.` : `Program exited with code ${text}.`, text !== "0");
+  } else if (type === "fail") {
+    $("log").textContent += text + "\n";
+    finish("The program failed: " + text, true);
+  }
+};
+
+function solve() {
+  const day = selectedDay();
+  const input = $("input").value;
+  if (!day) return;
+  if (!input.trim()) { setStatus("Paste a puzzle input first.", true); return; }
+  if (current) finish("", false);
+  const input_ = input.endsWith("\n") ? input : input + "\n";
+  $("part1").textContent = $("part2").textContent = "—";
+  $("log").textContent = "";
+  setRunning(true);
+  setStatus(`Running day ${day.day}…`);
+  const id = ++runId;
+  const iframe = document.createElement("iframe");
+  iframe.hidden = true;
+  current = {
+    id, iframe, started: performance.now(), parts: {},
+    timer: setTimeout(() => finish(`Gave up after ${TIMEOUT_MS / 1000} s.`, true), TIMEOUT_MS),
+  };
+  iframe.srcdoc = runnerDoc(id, day.script, input_);
+  document.body.append(iframe);
+}
+
+async function loadExample() {
+  const day = selectedDay();
+  if (!day?.example) return;
+  const res = await fetch(day.example);
+  $("input").value = await res.text();
+}
+
+function onDayChange() {
+  const day = selectedDay();
+  $("example").disabled = !day?.example;
+  history.replaceState(null, "", "#day" + day.day);
+}
+
+async function init() {
+  try {
+    days = await (await fetch("days.json")).json();
+  } catch (e) {
+    setStatus("Could not load the list of days: " + e, true);
+    return;
+  }
+  const sel = $("day");
+  sel.innerHTML = "";
+  for (const d of days) sel.add(new Option(`Day ${d.day}`, String(d.day)));
+  const fromHash = /^#day(\d+)$/.exec(location.hash);
+  sel.value = fromHash && days.some(d => String(d.day) === fromHash[1])
+    ? fromHash[1] : String(days[days.length - 1]?.day ?? "");
+  sel.disabled = false;
+  $("solve").disabled = false;
+  onDayChange();
+}
+
+$("day").addEventListener("change", onDayChange);
+$("solve").addEventListener("click", solve);
+$("example").addEventListener("click", loadExample);
+$("file").addEventListener("change", async e => {
+  const f = e.target.files[0];
+  if (f) $("input").value = await f.text();
+});
+init();
+</script>
+</body>
+</html>

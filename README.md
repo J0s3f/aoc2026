@@ -7,6 +7,20 @@ overview of every day) is modeled after
 [fspoettel/advent-of-code-rust](https://github.com/fspoettel/advent-of-code-rust), adapted to
 drive the Seed7 interpreter instead of Rust binaries.
 
+## Status
+
+<!-- status:start -->
+**6 ⭐** — verified against the example from each puzzle (`python aoc.py check`, run by CI on every push).
+
+| Day | Part 1 | Part 2 | Solution |
+| --: | :----: | :----: | -------- |
+| [1](https://adventofcode.com/2026/day/1) | ⭐ | ⭐ | [day01.sd7](solutions/day01.sd7) |
+| [2](https://adventofcode.com/2026/day/2) | ⭐ | ⭐ | [day02.sd7](solutions/day02.sd7) |
+| [3](https://adventofcode.com/2026/day/3) | ⭐ | ⭐ | [day03.sd7](solutions/day03.sd7) |
+
+⭐ example answer matches · ❌ wrong answer · 💥 crashed · — not solved yet · ❔ no expected answer
+<!-- status:end -->
+
 ## Setup
 
 1. Install the [Seed7](https://seed7.net/) interpreter/compiler so `s7` is on your `PATH`
@@ -52,6 +66,10 @@ python aoc.py fetch 1
 
 # run every scaffolded day against real input and show an overview + timings
 python aoc.py all
+
+# test every day against its example and print the status table (--readme also writes it
+# into the Status section above; exits 1 if a day gives a wrong answer or crashes)
+python aoc.py check --readme
 ```
 
 All commands accept `--year YYYY` (defaults to 2026, or `$AOC_YEAR`).
@@ -67,4 +85,55 @@ data/examples/         the small example from the puzzle text, pasted in by hand
 data/puzzles/          downloaded puzzle statement, text-only (gitignored, not shared)
 data/answers/          expected example answers per day, used by `test` (committed)
 aoc.py                 the harness itself
+web/index.html         the in-browser solver page (published to GitHub Pages)
+web/app.css            its Tailwind CSS + daisyUI source (web/package.json pins the versions)
+web/build.py           compiles every day to WebAssembly and assembles the Pages site
+.github/workflows/ci.yml  CI: example tests + README table, wasm build + Pages deploy
+ci/                    the same pipeline in a local container (wslc or docker/podman)
 ```
+
+## CI and the web page
+
+On every push and pull request, [`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds the
+Seed7 interpreter and runs `aoc.py check`. On a push to `main` it commits the refreshed Status
+table. It fails if a day gives a wrong example answer or crashes. A day that still prints `?`
+does not fail it.
+
+On a push to `main` it also builds Seed7 with Emscripten and compiles every
+`solutions/dayNN.sd7` to WebAssembly with `s7c`. Each wasm build is run under node against its
+example. It then publishes [`web/index.html`](web/index.html) to GitHub Pages, where anyone can
+paste their own puzzle input and run the solution in their browser (the input never leaves the
+browser). One-time setup: **Settings → Pages → Source: GitHub Actions**.
+
+Seed7 and Emscripten are pinned: Seed7 to a commit in [`ci/build-seed7.sh`](ci/build-seed7.sh), and
+emsdk to 7.0.1. The Emscripten build of that Seed7 release needs the fixes from the open upstream PR
+[ThomasMertes/seed7#147](https://github.com/ThomasMertes/seed7/pull/147). They are in
+[`ci/patches/`](ci/patches/), and the build checks the SHA-256 of every patched file before and
+after applying them.
+
+
+The page is styled with [Tailwind CSS](https://tailwindcss.com/) and
+[daisyUI](https://daisyui.com/), compiled at build time (no CDN). To work on its design without
+an Emscripten toolchain:
+
+```bash
+npm ci --prefix web
+python web/build.py --page-only     # _site/ with index.html, app.css, days.json, examples
+python -m http.server -d _site      # then open http://localhost:8000
+```
+
+### Running the pipeline locally in a container
+
+[`ci/Containerfile`](ci/Containerfile) builds the toolchain (native Seed7, Emscripten, and Seed7
+built with Emscripten) on the same Ubuntu image and Seed7 release as CI. The repo is mounted
+read-only at run time, so your puzzle inputs never end up in an image.
+[`ci/container-test.sh`](ci/container-test.sh) runs both CI jobs. It also runs every wasm build
+on your real inputs in `data/inputs/` and checks that it gives the same answers as the native
+interpreter:
+
+```powershell
+wslc build -t aoc2026-ci -f ci/Containerfile ci
+wslc run --rm -v "${PWD}:/repo:ro" -v "${PWD}/_container:/out" aoc2026-ci bash /repo/ci/container-test.sh
+```
+
+The finished site ends up in `_container/site/` (gitignored).

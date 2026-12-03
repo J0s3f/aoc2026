@@ -1,0 +1,43 @@
+# Local reproduction of .github/workflows/ci.yml (same Ubuntu, same Seed7 build script,
+# same pinned emsdk). The image holds only the toolchain: native Seed7, Emscripten and
+# Seed7 built with Emscripten. The repository is mounted at run time (see
+# ci/container-test.sh), so personal puzzle inputs never end up in an image layer.
+#
+#   wslc build -t aoc2026-ci -f ci/Containerfile ci
+#   wslc run --rm -v "<repo>:/repo:ro" -v "<out dir>:/out" aoc2026-ci bash /repo/ci/container-test.sh
+
+FROM ubuntu:24.04
+
+# emsdk 7.0.1 = tag 7.0.1 of emscripten-core/emsdk; keep in sync with ci.yml
+ARG EMSDK_VERSION=7.0.1
+ARG EMSDK_COMMIT=a7c808831a666cc903fedb906c171a718cd97341
+ENV DEBIAN_FRONTEND=noninteractive
+
+# emsdk_env.sh needs bash: under dash it cannot locate itself and silently leaves PATH alone
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      ca-certificates git make gcc libc6-dev libx11-dev libncurses-dev \
+      python3 xz-utils bzip2 \
+ && rm -rf /var/lib/apt/lists/*
+
+# Emscripten (brings its own node, also used for the Tailwind build)
+RUN git init -q /opt/emsdk && cd /opt/emsdk \
+ && git fetch -q --depth 1 https://github.com/emscripten-core/emsdk.git "$EMSDK_COMMIT" \
+ && git checkout -q FETCH_HEAD \
+ && test "$(git rev-parse HEAD)" = "$EMSDK_COMMIT" \
+ && ./emsdk install "$EMSDK_VERSION" && ./emsdk activate "$EMSDK_VERSION"
+
+# Seed7 is pinned to a commit inside the script; patches/ holds the Emscripten build fixes
+COPY build-seed7.sh /opt/ci/build-seed7.sh
+COPY patches/ /opt/ci/patches/
+
+# native interpreter, like the `test` job
+RUN bash /opt/ci/build-seed7.sh native /root/seed7
+ENV PATH=/root/seed7/bin:$PATH
+
+# Seed7 built with emcc, like the `pages` job
+RUN . /opt/emsdk/emsdk_env.sh && bash /opt/ci/build-seed7.sh emcc /root/seed7-emcc
+
+WORKDIR /work

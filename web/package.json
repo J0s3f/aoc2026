@@ -1,0 +1,14 @@
+{
+  "name": "aoc2026-web",
+  "private": true,
+  "description": "Styles for the in-browser solver page (Tailwind CSS + daisyUI)",
+  "scripts": {
+    "build:css": "tailwindcss -i ./app.css -o ../_site/app.css --minify",
+    "watch:css": "tailwindcss -i ./app.css -o ../_site/app.css --watch"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "daisyui": "5.8.3",
+    "tailwindcss": "4.3.5"
+  }
+}
