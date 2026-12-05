@@ -14,6 +14,21 @@ const func array string: readLines (in string: filePath) is func
   end func;
 
 
+const func array string: trimmedLines (in array string: lines) is func
+  result
+    var array string: kept is 0 times "";
+  local
+    var string: line is "";
+  begin
+    for line range lines do
+      line := trim(line);
+      if line <> "" then
+        kept &:= line;
+      end if;
+    end for;
+  end func;
+
+
 const func string: partOne (in array string: lines) is forward;
 const func string: partTwo (in array string: lines) is forward;
 

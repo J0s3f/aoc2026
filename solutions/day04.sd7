@@ -1,0 +1,48 @@
+$ include "seed7_05.s7i";
+$ include "../lib/aoc.s7i";
+
+const func integer: minInstructions (in string: barcode) is func
+  result
+    var integer: period is 1;
+  local
+    var array char: slot is 0 times ' ';
+    var integer: i is 1;
+    var integer: idx is 1;
+    var boolean: ok is FALSE;
+  begin
+    repeat
+      slot := period times ' ';
+      ok := TRUE;
+      i := 1;
+      while i <= length(barcode) and ok do
+        if barcode[i] <> '?' then
+          idx := (i - 1) mod period + 1;
+          if slot[idx] = ' ' then
+            slot[idx] := barcode[i];
+          elsif slot[idx] <> barcode[i] then
+            ok := FALSE;
+          end if;
+        end if;
+        incr(i);
+      end while;
+      if not ok then
+        incr(period);
+      end if;
+    until ok;
+  end func;
+
+const func string: partOne (in array string: lines) is func
+  result
+    var string: answer is "?";
+  local
+    var integer: total is 0;
+    var string: line is "";
+  begin
+    for line range trimmedLines(lines) do
+      total +:= minInstructions(line);
+    end for;
+    answer := str(total);
+  end func;
+
+const func string: partTwo (in array string: lines) is
+  return str(minInstructions(join(trimmedLines(lines), "")));
