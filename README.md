@@ -15,13 +15,15 @@ drive the Seed7 interpreter instead of Rust binaries.
 > WebAssembly. Everything runs locally in your browser, and your input is never uploaded.
 
 <!-- status:start -->
-**6 ⭐** — verified against the example from each puzzle (`python aoc.py check`, run by CI on every push).
+**10 ⭐** — verified against the example from each puzzle (`python aoc.py check`, run by CI on every push).
 
 | Day | Part 1 | Part 2 | Solution |
 | --: | :----: | :----: | -------- |
 | [1](https://adventofcode.com/2026/day/1) | ⭐ | ⭐ | [day01.sd7](solutions/day01.sd7) |
 | [2](https://adventofcode.com/2026/day/2) | ⭐ | ⭐ | [day02.sd7](solutions/day02.sd7) |
 | [3](https://adventofcode.com/2026/day/3) | ⭐ | ⭐ | [day03.sd7](solutions/day03.sd7) |
+| [4](https://adventofcode.com/2026/day/4) | ⭐ | ⭐ | [day04.sd7](solutions/day04.sd7) |
+| [5](https://adventofcode.com/2026/day/5) | ⭐ | ⭐ | [day05.sd7](solutions/day05.sd7) |
 
 ⭐ example answer matches · ❌ wrong answer · 💥 crashed · — not solved yet · ❔ no expected answer
 <!-- status:end -->
