@@ -123,7 +123,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/seed7-emcc
-          key: seed7-emcc-ubuntu-24.04-${{ hashFiles('ci/install-emsdk.sh', 'ci/build-seed7.sh', 'ci/patches/**') }}
+          key: seed7-emcc-ubuntu-24.04-${{ hashFiles('ci/install-emsdk.sh', 'ci/build-seed7.sh') }}
 
       - name: Build Seed7 with Emscripten
         if: steps.cache-seed7-emcc.outputs.cache-hit != 'true'

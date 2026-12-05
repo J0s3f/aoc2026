@@ -23,9 +23,8 @@ RUN apt-get update \
 COPY install-emsdk.sh /opt/ci/install-emsdk.sh
 RUN bash /opt/ci/install-emsdk.sh /opt/emsdk
 
-# Seed7 is pinned to a commit inside the script; patches/ holds the Emscripten build fixes
+# Seed7 is pinned to a commit inside the script
 COPY build-seed7.sh /opt/ci/build-seed7.sh
-COPY patches/ /opt/ci/patches/
 
 # native interpreter, like the `test` job
 RUN bash /opt/ci/build-seed7.sh native /root/seed7

@@ -114,11 +114,11 @@ browser). One-time setup: **Settings → Pages → Source: GitHub Actions**.
 
 Seed7 and Emscripten are pinned: Seed7 to a commit in [`ci/build-seed7.sh`](ci/build-seed7.sh), and
 emsdk 7.0.1 to a commit in [`ci/install-emsdk.sh`](ci/install-emsdk.sh). emsdk is always installed
-at the same path, because the Emscripten build of Seed7 remembers where `emcc` was. The Emscripten build of that Seed7 release needs the fixes from the open upstream PR
-[ThomasMertes/seed7#147](https://github.com/ThomasMertes/seed7/pull/147). They are in
-[`ci/patches/`](ci/patches/), and the build checks the SHA-256 of every patched file before and
-after applying them.
-
+at the same path, because the Emscripten build of Seed7 remembers where `emcc` was. Seed7 is
+pinned to a master commit rather than a release: the Emscripten build of the last release
+(2026-07-11) does not compile, which was fixed upstream after
+[ThomasMertes/seed7#153](https://github.com/ThomasMertes/seed7/issues/153). Once a release
+includes those fixes, the pin can move to it.
 
 The page is styled with [Tailwind CSS](https://tailwindcss.com/) and
 [daisyUI](https://daisyui.com/), compiled at build time (no CDN). To work on its design without
