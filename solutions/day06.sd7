@@ -1,0 +1,248 @@
+$ include "seed7_05.s7i";
+$ include "../lib/aoc.s7i";
+
+const proc: loadGraph (in array string: rows,
+    inout array integer: idToIdx, inout array integer: idxToId,
+    inout integer: nodes, inout array integer: head,
+    inout array integer: dest, inout array integer: nxt,
+    inout array integer: deg) is func
+  local
+    var array string: parts is 0 times "";
+    var array string: fields is 0 times "";
+    var string: line is "";
+    var integer: maxId is 0;
+    var integer: a is 0;
+    var integer: b is 0;
+    var integer: u is 0;
+    var integer: v is 0;
+    var integer: i is 1;
+    var integer: k is 1;
+    var array integer: eu is 0 times 0;
+    var array integer: ev is 0 times 0;
+  begin
+    for line range rows do
+      parts := split(line, "-");
+      a := integer(parts[1]);
+      if a > maxId then
+        maxId := a;
+      end if;
+      fields := split(parts[2], ",");
+      for i range 1 to length(fields) do
+        b := integer(fields[i]);
+        if b > maxId then
+          maxId := b;
+        end if;
+      end for;
+    end for;
+    idToIdx := (maxId + 2) times 0;
+    idxToId := 0 times 0;
+    nodes := 0;
+    for line range rows do
+      parts := split(line, "-");
+      a := integer(parts[1]);
+      if idToIdx[a + 1] = 0 then
+        incr(nodes);
+        idToIdx[a + 1] := nodes;
+        idxToId &:= a;
+      end if;
+      u := idToIdx[a + 1];
+      fields := split(parts[2], ",");
+      for i range 1 to length(fields) do
+        b := integer(fields[i]);
+        if idToIdx[b + 1] = 0 then
+          incr(nodes);
+          idToIdx[b + 1] := nodes;
+          idxToId &:= b;
+        end if;
+        v := idToIdx[b + 1];
+        eu &:= u;
+        ev &:= v;
+      end for;
+    end for;
+    head := nodes times 0;
+    dest := 0 times 0;
+    nxt := 0 times 0;
+    for k range 1 to length(eu) do
+      u := eu[k];
+      v := ev[k];
+      dest &:= v;
+      nxt &:= head[u];
+      head[u] := length(dest);
+      dest &:= u;
+      nxt &:= head[v];
+      head[v] := length(dest);
+    end for;
+    deg := nodes times 0;
+    for k range 1 to length(eu) do
+      deg[eu[k]] := deg[eu[k]] + 1;
+      deg[ev[k]] := deg[ev[k]] + 1;
+    end for;
+  end func;
+
+const proc: transform (in integer: k, in integer: r, in integer: c,
+    inout integer: tr, inout integer: tc) is func
+  begin
+    if k = 0 then
+      tr := r;
+      tc := c;
+    elsif k = 1 then
+      tr := r;
+      tc := -c;
+    elsif k = 2 then
+      tr := -r;
+      tc := c;
+    elsif k = 3 then
+      tr := -r;
+      tc := -c;
+    elsif k = 4 then
+      tr := c;
+      tc := r;
+    elsif k = 5 then
+      tr := c;
+      tc := -r;
+    elsif k = 6 then
+      tr := -c;
+      tc := r;
+    else
+      tr := -c;
+      tc := -r;
+    end if;
+  end func;
+
+const func string: partOne (in array string: lines) is func
+  result
+    var string: answer is "?";
+  local
+    var array string: rows is 0 times "";
+    var integer: nodes is 0;
+    var integer: i is 1;
+    var integer: k is 1;
+    var integer: best is 0;
+    var integer: bestIdx is 1;
+    var array integer: idToIdx is 0 times 0;
+    var array integer: idxToId is 0 times 0;
+    var array integer: head is 0 times 0;
+    var array integer: deg is 0 times 0;
+    var array integer: dest is 0 times 0;
+    var array integer: nxt is 0 times 0;
+    var array integer: corners is 0 times 0;
+    var array integer: ecc is 0 times 0;
+    var array integer: d is 0 times 0;
+  begin
+    rows := trimmedLines(lines);
+    loadGraph(rows, idToIdx, idxToId, nodes, head, dest, nxt, deg);
+    for i range 1 to nodes do
+      if deg[i] = 2 then
+        corners &:= i;
+      end if;
+    end for;
+    ecc := (nodes + 1) times -1;
+    for k range 1 to length(corners) do
+      d := bfsDistances(corners[k], nodes, head, dest, nxt);
+      for i range 1 to nodes do
+        if d[i] > ecc[i] then
+          ecc[i] := d[i];
+        end if;
+      end for;
+    end for;
+    bestIdx := 1;
+    best := ecc[1];
+    for i range 2 to nodes do
+      if ecc[i] < best then
+        best := ecc[i];
+        bestIdx := i;
+      end if;
+    end for;
+    answer := str(idxToId[bestIdx]);
+  end func;
+
+const func string: partTwo (in array string: lines) is func
+  result
+    var string: answer is "?";
+  local
+    var array string: rows is 0 times "";
+    var integer: nodes is 0;
+    var integer: i is 1;
+    var integer: k is 0;
+    var integer: b is 1;
+    var integer: other is 0;
+    var integer: maxD is 0;
+    var integer: half is 0;
+    var integer: x is 0;
+    var integer: y is 0;
+    var integer: a1 is 0;
+    var integer: a2 is 0;
+    var integer: a3 is 0;
+    var integer: tgt is 0;
+    var integer: tr is 0;
+    var integer: tc is 0;
+    var integer: offR is 0;
+    var integer: offC is 0;
+    var boolean: found is FALSE;
+    var array integer: idToIdx is 0 times 0;
+    var array integer: idxToId is 0 times 0;
+    var array integer: head is 0 times 0;
+    var array integer: deg is 0 times 0;
+    var array integer: dest is 0 times 0;
+    var array integer: nxt is 0 times 0;
+    var array integer: corners is 0 times 0;
+    var array integer: d1 is 0 times 0;
+    var array integer: d2 is 0 times 0;
+    var array integer: coordR is 0 times 0;
+    var array integer: coordC is 0 times 0;
+  begin
+    rows := trimmedLines(lines);
+    loadGraph(rows, idToIdx, idxToId, nodes, head, dest, nxt, deg);
+    if 2027 <= length(idToIdx) and idToIdx[2027] <> 0 then
+      tgt := idToIdx[2027];
+      a1 := idToIdx[2];
+      a2 := idToIdx[3];
+      a3 := idToIdx[4];
+      for i range 1 to nodes do
+        if deg[i] = 2 then
+          corners &:= i;
+        end if;
+      end for;
+      b := corners[1];
+      d1 := bfsDistances(b, nodes, head, dest, nxt);
+      maxD := d1[1];
+      for i range 2 to nodes do
+        if d1[i] > maxD then
+          maxD := d1[i];
+        end if;
+      end for;
+      half := maxD div 2;
+      other := 0;
+      for i range 1 to length(corners) do
+        if other = 0 and corners[i] <> b and d1[corners[i]] = half then
+          other := corners[i];
+        end if;
+      end for;
+      d2 := bfsDistances(other, nodes, head, dest, nxt);
+      coordR := (nodes + 1) times 0;
+      coordC := (nodes + 1) times 0;
+      for i range 1 to nodes do
+        x := d1[i];
+        y := d2[i];
+        coordR[i] := (x - y + half) div 2;
+        coordC[i] := x - coordR[i];
+      end for;
+      while k <= 7 and not found do
+        transform(k, coordR[a1], coordC[a1], tr, tc);
+        offR := 47 - tr;
+        offC := 30 - tc;
+        transform(k, coordR[a2], coordC[a2], tr, tc);
+        if tr + offR = 29 and tc + offC = 59 then
+          transform(k, coordR[a3], coordC[a3], tr, tc);
+          if tr + offR = 56 and tc + offC = 35 then
+            found := TRUE;
+          end if;
+        end if;
+        if not found then
+          incr(k);
+        end if;
+      end while;
+      transform(k, coordR[tgt], coordC[tgt], tr, tc);
+      answer := str(tr + offR) & "," & str(tc + offC);
+    end if;
+  end func;

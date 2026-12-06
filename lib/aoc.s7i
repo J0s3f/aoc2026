@@ -29,6 +29,38 @@ const func array string: trimmedLines (in array string: lines) is func
   end func;
 
 
+const func array integer: bfsDistances (in integer: start, in integer: nodes,
+    in array integer: head, in array integer: dest,
+    in array integer: nxt) is func
+  result
+    var array integer: dist is 0 times 0;
+  local
+    var array integer: queue is 0 times 0;
+    var integer: first is 1;
+    var integer: u is 0;
+    var integer: v is 0;
+    var integer: e is 0;
+  begin
+    dist := (nodes + 1) times -1;
+    dist[start] := 0;
+    queue &:= start;
+    first := 1;
+    while first <= length(queue) do
+      u := queue[first];
+      incr(first);
+      e := head[u];
+      while e <> 0 do
+        v := dest[e];
+        if dist[v] < 0 then
+          dist[v] := dist[u] + 1;
+          queue &:= v;
+        end if;
+        e := nxt[e];
+      end while;
+    end while;
+  end func;
+
+
 const func string: partOne (in array string: lines) is forward;
 const func string: partTwo (in array string: lines) is forward;
 

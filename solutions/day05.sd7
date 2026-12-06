@@ -1,8 +1,6 @@
 $ include "seed7_05.s7i";
 $ include "../lib/aoc.s7i";
 
-const type: intSet is set of integer;
-
 const func array string: buttons (in array string: lines) is func
   result
     var array string: tokens is 0 times "";
@@ -41,42 +39,67 @@ const func integer: applyButton (in string: token, in integer: value) is func
     end if;
   end func;
 
-const func integer: reachableSum (in array string: buttonList,
-    in integer: maxDepth, in integer: limit) is func
-  result
-    var integer: total is 0;
+const proc: buildGraph (in array string: buttonList,
+    inout array integer: head, inout array integer: dest,
+    inout array integer: nxt) is func
   local
-    var intSet: found is intSet.value;
-    var array integer: frontier is 0 times 0;
-    var array integer: following is 0 times 0;
-    var integer: depth is 0;
     var integer: value is 0;
-    var integer: reached is 0;
     var string: button is "";
+    var integer: reached is 0;
   begin
-    incl(found, 0);
-    frontier &:= 0;
-    while depth < maxDepth and length(frontier) > 0 do
-      following := 0 times 0;
-      for value range frontier do
-        for button range buttonList do
-          reached := applyButton(button, value);
-          if reached <= limit and reached not in found then
-            incl(found, reached);
-            following &:= reached;
-          end if;
-        end for;
+    head := 10000 times 0;
+    dest := 0 times 0;
+    nxt := 0 times 0;
+    for value range 0 to 9999 do
+      for button range buttonList do
+        reached := applyButton(button, value);
+        if reached <= 9999 then
+          dest &:= reached + 1;
+          nxt &:= head[value + 1];
+          head[value + 1] := length(dest);
+        end if;
       end for;
-      frontier := following;
-      incr(depth);
-    end while;
-    for reached range found do
-      total +:= reached;
     end for;
   end func;
 
-const func string: partOne (in array string: lines) is
-  return str(reachableSum(buttons(lines), 3, integer.last));
+const func integer: sumWithin (in array integer: dist,
+    in integer: maxDepth) is func
+  result
+    var integer: total is 0;
+  local
+    var integer: i is 1;
+  begin
+    for i range 1 to 10000 do
+      if dist[i] >= 0 and dist[i] <= maxDepth then
+        total +:= i - 1;
+      end if;
+    end for;
+  end func;
 
-const func string: partTwo (in array string: lines) is
-  return str(reachableSum(buttons(lines), integer.last, 9999));
+const func string: partOne (in array string: lines) is func
+  result
+    var string: answer is "?";
+  local
+    var array integer: head is 0 times 0;
+    var array integer: dest is 0 times 0;
+    var array integer: nxt is 0 times 0;
+    var array integer: dist is 0 times 0;
+  begin
+    buildGraph(buttons(lines), head, dest, nxt);
+    dist := bfsDistances(1, 10000, head, dest, nxt);
+    answer := str(sumWithin(dist, 3));
+  end func;
+
+const func string: partTwo (in array string: lines) is func
+  result
+    var string: answer is "?";
+  local
+    var array integer: head is 0 times 0;
+    var array integer: dest is 0 times 0;
+    var array integer: nxt is 0 times 0;
+    var array integer: dist is 0 times 0;
+  begin
+    buildGraph(buttons(lines), head, dest, nxt);
+    dist := bfsDistances(1, 10000, head, dest, nxt);
+    answer := str(sumWithin(dist, integer.last));
+  end func;
