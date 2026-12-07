@@ -1,0 +1,308 @@
+$ include "seed7_05.s7i";
+$ include "float.s7i";
+$ include "math.s7i";
+$ include "../lib/aoc.s7i";
+
+const proc: nameIndex (inout array string: names, in string: name,
+    inout integer: idx) is func
+  local
+    var integer: i is 1;
+  begin
+    idx := 0;
+    for i range 1 to length(names) do
+      if names[i] = name then
+        idx := i;
+      end if;
+    end for;
+    if idx = 0 then
+      names &:= name;
+      idx := length(names);
+    end if;
+  end func;
+
+const func integer: findName (in array string: names, in string: name) is func
+  result
+    var integer: idx is 0;
+  local
+    var integer: i is 1;
+  begin
+    for i range 1 to length(names) do
+      if names[i] = name then
+        idx := i;
+      end if;
+    end for;
+  end func;
+
+const proc: loadInstructions (in array string: rows,
+    inout array string: names, inout array integer: kind,
+    inout array integer: ra, inout array integer: rb, inout array integer: rc,
+    inout array integer: dx2, inout array integer: dy2) is func
+  local
+    var string: line is "";
+    var array string: tokens is 0 times "";
+    var array string: parts is 0 times "";
+    var integer: a is 0;
+    var integer: b is 0;
+    var integer: c is 0;
+  begin
+    names := 0 times "";
+    kind := 0 times 0;
+    ra := 0 times 0;
+    rb := 0 times 0;
+    rc := 0 times 0;
+    dx2 := 0 times 0;
+    dy2 := 0 times 0;
+    for line range rows do
+      tokens := split(line, " ");
+      nameIndex(names, tokens[1], a);
+      if tokens[3] = "at" then
+        parts := split(tokens[4], ",");
+        kind &:= 0;
+        ra &:= a;
+        rb &:= a;
+        rc &:= a;
+        dx2 &:= 2 * integer(parts[1]);
+        dy2 &:= 2 * integer(parts[2]);
+      elsif tokens[4] = "from" then
+        parts := split(tokens[3], ",");
+        nameIndex(names, tokens[5], b);
+        kind &:= 1;
+        ra &:= a;
+        rb &:= b;
+        rc &:= a;
+        dx2 &:= 2 * integer(parts[1]);
+        dy2 &:= 2 * integer(parts[2]);
+      else
+        nameIndex(names, tokens[4], b);
+        nameIndex(names, tokens[6], c);
+        kind &:= 2;
+        ra &:= a;
+        rb &:= b;
+        rc &:= c;
+        dx2 &:= 0;
+        dy2 &:= 0;
+      end if;
+    end for;
+  end func;
+
+const func string: partOne (in array string: lines) is func
+  result
+    var string: answer is "?";
+  local
+    var array string: rows is 0 times "";
+    var array string: names is 0 times "";
+    var array integer: kind is 0 times 0;
+    var array integer: ra is 0 times 0;
+    var array integer: rb is 0 times 0;
+    var array integer: rc is 0 times 0;
+    var array integer: dx2 is 0 times 0;
+    var array integer: dy2 is 0 times 0;
+    var array boolean: known is 0 times FALSE;
+    var array integer: px is 0 times 0;
+    var array integer: py is 0 times 0;
+    var integer: n is 0;
+    var integer: shovel is 0;
+    var integer: r is 1;
+    var boolean: changed is TRUE;
+  begin
+    rows := trimmedLines(lines);
+    loadInstructions(rows, names, kind, ra, rb, rc, dx2, dy2);
+    n := length(names);
+    known := n times FALSE;
+    px := n times 0;
+    py := n times 0;
+    while changed do
+      changed := FALSE;
+      for r range 1 to length(kind) do
+        if kind[r] = 0 then
+          if not known[ra[r]] then
+            known[ra[r]] := TRUE;
+            changed := TRUE;
+          end if;
+          px[ra[r]] := dx2[r];
+          py[ra[r]] := dy2[r];
+        elsif kind[r] = 1 then
+          if known[rb[r]] and not known[ra[r]] then
+            px[ra[r]] := px[rb[r]] + dx2[r];
+            py[ra[r]] := py[rb[r]] + dy2[r];
+            known[ra[r]] := TRUE;
+            changed := TRUE;
+          elsif known[ra[r]] and not known[rb[r]] then
+            px[rb[r]] := px[ra[r]] - dx2[r];
+            py[rb[r]] := py[ra[r]] - dy2[r];
+            known[rb[r]] := TRUE;
+            changed := TRUE;
+          end if;
+        else
+          if known[rb[r]] and known[rc[r]] and not known[ra[r]] then
+            px[ra[r]] := (px[rb[r]] + px[rc[r]]) div 2;
+            py[ra[r]] := (py[rb[r]] + py[rc[r]]) div 2;
+            known[ra[r]] := TRUE;
+            changed := TRUE;
+          elsif known[ra[r]] and known[rb[r]] and not known[rc[r]] then
+            px[rc[r]] := 2 * px[ra[r]] - px[rb[r]];
+            py[rc[r]] := 2 * py[ra[r]] - py[rb[r]];
+            known[rc[r]] := TRUE;
+            changed := TRUE;
+          elsif known[ra[r]] and known[rc[r]] and not known[rb[r]] then
+            px[rb[r]] := 2 * px[ra[r]] - px[rc[r]];
+            py[rb[r]] := 2 * py[ra[r]] - py[rc[r]];
+            known[rb[r]] := TRUE;
+            changed := TRUE;
+          end if;
+        end if;
+      end for;
+    end while;
+    shovel := findName(names, "SHOVEL");
+    if shovel <> 0 and known[shovel] then
+      answer := str(px[shovel] div 2) & "," & str(py[shovel] div 2);
+    end if;
+  end func;
+
+const func string: partTwo (in array string: lines) is func
+  result
+    var string: answer is "?";
+  local
+    var array string: rows is 0 times "";
+    var array string: names is 0 times "";
+    var array integer: kind is 0 times 0;
+    var array integer: ra is 0 times 0;
+    var array integer: rb is 0 times 0;
+    var array integer: rc is 0 times 0;
+    var array integer: dx2 is 0 times 0;
+    var array integer: dy2 is 0 times 0;
+    var array integer: ev1 is 0 times 0;
+    var array integer: ec1 is 0 times 0;
+    var array integer: ev2 is 0 times 0;
+    var array integer: ec2 is 0 times 0;
+    var array integer: ev3 is 0 times 0;
+    var array integer: ec3 is 0 times 0;
+    var array integer: rx is 0 times 0;
+    var array integer: ry is 0 times 0;
+    var array float: lam is 0 times 0.0;
+    var array float: r is 0 times 0.0;
+    var array float: rho is 0 times 0.0;
+    var array float: p is 0 times 0.0;
+    var array float: q is 0 times 0.0;
+    var integer: n is 0;
+    var integer: m is 0;
+    var integer: target is 0;
+    var integer: e is 1;
+    var integer: j is 1;
+    var integer: iter is 0;
+    var float: rho2 is 0.0;
+    var float: rho2n is 0.0;
+    var float: qq is 0.0;
+    var float: rr is 0.0;
+    var float: alpha is 0.0;
+    var float: beta is 0.0;
+    var float: pe is 0.0;
+    var float: vx is 0.0;
+    var float: vy is 0.0;
+    var boolean: stop is FALSE;
+  begin
+    rows := trimmedLines(lines);
+    loadInstructions(rows, names, kind, ra, rb, rc, dx2, dy2);
+    target := findName(names, "X");
+    if target <> 0 then
+      n := length(names);
+      m := length(kind);
+      for e range 1 to m do
+        if kind[e] = 0 then
+          ev1 &:= ra[e];
+          ec1 &:= 1;
+          ev2 &:= ra[e];
+          ec2 &:= 0;
+          ev3 &:= ra[e];
+          ec3 &:= 0;
+        elsif kind[e] = 1 then
+          ev1 &:= ra[e];
+          ec1 &:= 1;
+          ev2 &:= rb[e];
+          ec2 &:= -1;
+          ev3 &:= ra[e];
+          ec3 &:= 0;
+        else
+          ev1 &:= ra[e];
+          ec1 &:= 2;
+          ev2 &:= rb[e];
+          ec2 &:= -1;
+          ev3 &:= rc[e];
+          ec3 &:= -1;
+        end if;
+        rx &:= dx2[e];
+        ry &:= dy2[e];
+      end for;
+      lam := m times 0.0;
+      r := n times 0.0;
+      r[target] := 1.0;
+      rho := m times 0.0;
+      for e range 1 to m do
+        rho[e] := flt(ec1[e]) * r[ev1[e]] + flt(ec2[e]) * r[ev2[e]] +
+                  flt(ec3[e]) * r[ev3[e]];
+      end for;
+      p := rho;
+      rho2 := 0.0;
+      for e range 1 to m do
+        rho2 +:= rho[e] * rho[e];
+      end for;
+      q := n times 0.0;
+      iter := 0;
+      stop := FALSE;
+      while iter < 5000 and not stop do
+        for j range 1 to n do
+          q[j] := 0.0;
+        end for;
+        for e range 1 to m do
+          pe := p[e];
+          q[ev1[e]] +:= flt(ec1[e]) * pe;
+          q[ev2[e]] +:= flt(ec2[e]) * pe;
+          q[ev3[e]] +:= flt(ec3[e]) * pe;
+        end for;
+        qq := 0.0;
+        for j range 1 to n do
+          qq +:= q[j] * q[j];
+        end for;
+        if qq = 0.0 then
+          stop := TRUE;
+        else
+          alpha := rho2 / qq;
+          for e range 1 to m do
+            lam[e] +:= alpha * p[e];
+          end for;
+          rr := 0.0;
+          for j range 1 to n do
+            rr +:= r[j] * r[j];
+          end for;
+          if sqrt(rr) < 0.00000001 then
+            stop := TRUE;
+          else
+            for j range 1 to n do
+              r[j] -:= alpha * q[j];
+            end for;
+            for e range 1 to m do
+              rho[e] := flt(ec1[e]) * r[ev1[e]] + flt(ec2[e]) * r[ev2[e]] +
+                        flt(ec3[e]) * r[ev3[e]];
+            end for;
+            rho2n := 0.0;
+            for e range 1 to m do
+              rho2n +:= rho[e] * rho[e];
+            end for;
+            beta := rho2n / rho2;
+            for e range 1 to m do
+              p[e] := rho[e] + beta * p[e];
+            end for;
+            rho2 := rho2n;
+            incr(iter);
+          end if;
+        end if;
+      end while;
+      vx := 0.0;
+      vy := 0.0;
+      for e range 1 to m do
+        vx +:= lam[e] * flt(rx[e]);
+        vy +:= lam[e] * flt(ry[e]);
+      end for;
+      answer := str(round(vx / 2.0)) & "," & str(round(vy / 2.0));
+    end if;
+  end func;
