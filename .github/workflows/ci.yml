@@ -74,6 +74,7 @@ jobs:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     permissions:
+      actions: write   # remove stale github-pages artifacts from earlier attempts
       contents: read
       pages: write
       id-token: write
@@ -85,6 +86,17 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
+
+      # Re-running this job would otherwise leave the previous attempt's
+      # github-pages artifact behind, and deploy-pages@v4 refuses to deploy
+      # when it finds more than one artifact with that name in the run.
+      - name: Remove stale pages artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" \
+            --jq '.artifacts[] | select(.name == "github-pages") | .id' |
+          xargs -r -I{} gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/{}"
 
       - uses: actions/setup-node@v4
         with:
@@ -137,6 +149,29 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+
+      # deploy-pages@v4 aborts (no retry) if the artifact it just finalized is
+      # not yet visible in the artifacts service, and rejects duplicates. Wait
+      # until this run has exactly one github-pages artifact before deploying.
+      - name: Wait for the pages artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in $(seq 1 60); do
+            count=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" \
+              --jq '[.artifacts[] | select(.name == "github-pages")] | length')
+            if [ "$count" -eq 1 ]; then
+              sleep 2
+              exit 0
+            fi
+            if [ "$count" -gt 1 ]; then
+              echo "::error::found $count github-pages artifacts; deploy-pages requires exactly one"
+              exit 1
+            fi
+            sleep 2
+          done
+          echo "::error::github-pages artifact did not become visible in time"
+          exit 1
 
       - name: Deploy to GitHub Pages
         id: deploy
