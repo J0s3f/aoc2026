@@ -1,25 +1,28 @@
 // Runs the Seed7 interpreter (s7.js, built with Emscripten and the step tracer from
-// ci/seed7-stepper) once, in its own worker. The page creates a new worker for every
-// run: the interpreter shuts its runtime down when the program ends (EXIT_RUNTIME).
+// ci/seed7-stepper) once. The page normally loads this file as a worker and creates a new
+// one for every run: the interpreter shuts its runtime down when the program ends
+// (EXIT_RUNTIME). Where a worker's stack is too small for the interpreter (Chromium gives
+// worker threads about 500 KB, and parsing the Seed7 library alone needs about 400 KB of
+// it), the page loads this file in a hidden iframe instead and calls s7stepStart directly.
 //
-// Message in:  { module: WebAssembly.Module (compiled s7.wasm), script: URL of s7.js,
-//                lib: { "seed7_05.s7i": text, ... }, files: { "solutions/day01.sd7": text,
-//                "lib/aoc.s7i": text, ... }, main: "solutions/day01.sd7", input: text,
-//                maxSteps, winFrom, winCount, stopAfterWindow }
-// Messages out: { type: "out", text, step }   a line the program wrote; step = number of
-//                                             steps executed when it was written
-//               { type: "trace", jsonl: string, bin: ArrayBuffer }   tracing finished
-//               { type: "exit", code }  /  { type: "fail", message }
+// Job:  { module: WebAssembly.Module (compiled s7.wasm), script: URL of s7.js,
+//         lib: { "seed7_05.s7i": text, ... }, files: { "solutions/day01.sd7": text,
+//         "lib/aoc.s7i": text, ... }, main: "solutions/day01.sd7", input: text,
+//         maxSteps, winFrom, winCount, stopAfterWindow }
+// Sent: { type: "out", text, step }   a line the program wrote; step = number of steps
+//                                     executed when it was written
+//       { type: "trace", jsonl: string, bin: ArrayBuffer }   tracing finished
+//       { type: "exit", code }  /  { type: "fail", message }
 "use strict";
 
-self.onmessage = ({ data: job }) => {
-  const send = (msg, transfer) => self.postMessage(msg, transfer || []);
-  const stepCount = () => (typeof Module._s7step_count === "function" ? Module._s7step_count() : 0);
+function s7stepStart(job, send) {
+  const inWorker = typeof importScripts === "function";
+  const scope = inWorker ? self : window;
   const trace = "/trace.jsonl";
+  const stepCount = () =>
+    (typeof Module._s7step_count === "function" ? Module._s7step_count() : 0);
 
-  // s7's pre-js reads the arguments from the <script src> when `document` exists and then
-  // replaces Module, so `document` is only defined after s7.js has been loaded (below).
-  self.Module = {
+  const settings = {
     arguments: [
       "-q", "-l", "/seed7/lib",
       "-y", `${job.maxSteps}:${trace}`, "-Y", "/work/",
@@ -58,14 +61,33 @@ self.onmessage = ({ data: job }) => {
     onExit: code => send({ type: "exit", code }),
     onAbort: what => send({ type: "fail", message: "aborted: " + what }),
   };
-  self.addEventListener("error", e => send({ type: "fail", message: String(e.message || e) }));
-  self.addEventListener("unhandledrejection", e => send({ type: "fail", message: String(e.reason) }));
-  try {
-    importScripts(job.script);
-  } catch (e) {
-    send({ type: "fail", message: "could not load the interpreter: " + e });
-    return;
+  scope.addEventListener("error", e => send({ type: "fail", message: String(e.message || e) }));
+  scope.addEventListener("unhandledrejection", e => send({ type: "fail", message: String(e.reason) }));
+
+  if (inWorker) {
+    // s7's pre-js reads the arguments from the <script src> and replaces Module when
+    // `document` exists, so `document` is only defined after s7.js has been loaded.
+    self.Module = settings;
+    try {
+      importScripts(job.script);
+    } catch (e) {
+      send({ type: "fail", message: "could not load the interpreter: " + e });
+      return;
+    }
+    // setupFiles() in s7 sets QUERY_STRING from the last <script> when there is no node.
+    self.document = { getElementsByTagName: () => [{ src: job.script }] };
+  } else {
+    // In a page `document` exists from the start: keep these settings when the pre-js
+    // (`var Module = {...}`) or the Emscripten glue assign Module.
+    Object.defineProperty(window, "Module", { configurable: true, get: () => settings, set() {} });
+    const script = document.createElement("script");
+    script.src = job.script;
+    script.onerror = () => send({ type: "fail", message: "could not load the interpreter" });
+    document.head.append(script);
   }
-  // setupFiles() in s7 sets QUERY_STRING from the last <script> when there is no node.
-  self.document = { getElementsByTagName: () => [{ src: job.script }] };
-};
+}
+
+if (typeof importScripts === "function") {
+  self.onmessage = ({ data: job }) =>
+    s7stepStart(job, (msg, transfer) => self.postMessage(msg, transfer || []));
+}

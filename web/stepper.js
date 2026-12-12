@@ -61,12 +61,66 @@ window.Stepper = (() => {
 
   // ---------- running the interpreter ----------
 
+  // The interpreter runs in a worker, so the page stays responsive. Its recursive parser
+  // needs 400-500 KB of the JavaScript engine's stack, though, and some browsers (Chromium
+  // on Android) give workers less. After a stack overflow in a worker, before the program
+  // wrote anything, it runs on the page's own thread (in a hidden iframe) from then on,
+  // like the compiled programs: there it has about 1 MB, but the page cannot react while
+  // it runs. ?runner=page in the URL forces that.
+  let runOnPage = new URLSearchParams(location.search).get("runner") === "page";
+  const STACK_OVERFLOW = /call stack|too much recursion|stack overflow/i;
+
   function runInterpreter(job, handlers) {
+    job = { ...job, script: new URL("s7/s7.js", location.href).href };
+    let current = null, stopped = false, wroteSomething = false;
+    const relay = data => {
+      if (stopped) return;
+      if (data.type === "out" || data.type === "trace") wroteSomething = true;
+      if (data.type === "fail" && !runOnPage && !wroteSomething && STACK_OVERFLOW.test(data.message)) {
+        current.terminate();
+        runOnPage = true;
+        handlers.note?.("This browser gives background threads too little stack for the " +
+          "interpreter, so it runs on the page itself: the page does not react until it is done.");
+        current = startOnPage(job, relay);
+        return;
+      }
+      handlers[data.type]?.(data);
+    };
+    current = runOnPage ? startOnPage(job, relay) : startWorker(job, relay);
+    return { terminate() { stopped = true; current.terminate(); } };
+  }
+
+  function startWorker(job, relay) {
     const worker = new Worker("stepper-worker.js");
-    worker.onmessage = ({ data }) => handlers[data.type]?.(data);
-    worker.onerror = e => handlers.fail?.({ message: e.message || "worker error" });
-    worker.postMessage({ ...job, script: new URL("s7/s7.js", location.href).href });
+    worker.onmessage = ({ data }) => relay(data);
+    worker.onerror = e => relay({ type: "fail", message: e.message || "worker error" });
+    worker.postMessage(job);
     return worker;
+  }
+
+  const pageRuns = new Map();
+  let pageRunId = 0;
+  // called by the iframe (same origin)
+  window.s7stepPageRun = id => pageRuns.get(id);
+
+  function startOnPage(job, relay) {
+    const id = ++pageRunId;
+    pageRuns.set(id, { job, send: relay });
+    const iframe = document.createElement("iframe");
+    iframe.hidden = true;
+    iframe.setAttribute("aria-hidden", "true");
+    const worker = new URL("stepper-worker.js", location.href).href;
+    iframe.srcdoc = `<!DOCTYPE html><meta charset="utf-8"><script src="${esc(worker)}"><\/script>` +
+      `<script>{ const job = parent.s7stepPageRun(${id}); if (job) s7stepStart(job.job, job.send); }<\/script>`;
+    // let the page paint its status before the interpreter blocks it
+    setTimeout(() => document.body.append(iframe), 30);
+    return {
+      terminate() {
+        pageRuns.delete(id);
+        // later: this is often called from inside the iframe's own call (the trace event)
+        setTimeout(() => iframe.remove(), 0);
+      },
+    };
   }
 
   // ---------- the recorded run ----------
@@ -519,6 +573,7 @@ window.Stepper = (() => {
     $("dbgLoading").classList.remove("hidden");
     const started = performance.now();
     const worker = runInterpreter({ ...job, winFrom: from, winCount: REWINDOW, stopAfterWindow: true }, {
+      note: showStatus,
       trace({ jsonl }) {
         worker.terminate();
         if (worker !== windowWorker) return;
@@ -580,6 +635,7 @@ window.Stepper = (() => {
     const started = performance.now();
     let traced = false;
     const worker = runInterpreter({ ...job, winFrom: 0, winCount: WINDOW, stopAfterWindow: false }, {
+      note: text => ui.onStatus(text),
       out({ text, step, err }) {
         output.push({ text, step, err });
         ui.onLog(text);
