@@ -1,0 +1,427 @@
+$ include "seed7_05.s7i";
+$ include "../lib/aoc.s7i";
+
+const func integer: findRoom (in array char: roomNames, in char: name) is func
+  result
+    var integer: found is 0;
+  local
+    var integer: i is 1;
+  begin
+    for i range 1 to length(roomNames) do
+      if roomNames[i] = name then
+        found := i;
+      end if;
+    end for;
+  end func;
+
+const func integer: oppositeSide (in integer: side) is func
+  result
+    var integer: opposite is 1;
+  begin
+    if side = 1 then
+      opposite := 3;
+    elsif side = 2 then
+      opposite := 4;
+    elsif side = 3 then
+      opposite := 1;
+    else
+      opposite := 2;
+    end if;
+  end func;
+
+const func string: partOne (in array string: lines) is func
+  result
+    var string: answer is "";
+  local
+    var array char: roomNames is 0 times ' ';
+    var array integer: roomSize is 0 times 0;
+    var array integer: recStart is 0 times 0;
+    var array integer: recIdxStart is 0 times 0;
+    var array integer: mundStart is 0 times 0;
+    var array string: recRows is 0 times "";
+    var array string: mundRows is 0 times "";
+    var array integer: recIdx is 0 times 0;
+    var array integer: aggPrev is 0 times 0;
+    var array integer: aggCur is 0 times 0;
+    var array integer: dist is 0 times 0;
+    var array integer: queueR is 0 times 0;
+    var array integer: queueC is 0 times 0;
+    var array integer: heapNode is 0 times 0;
+    var array integer: heapDist is 0 times 0;
+    var integer: roomCount is 0;
+    var integer: idx is 1;
+    var integer: room is 0;
+    var integer: w is 0;
+    var integer: row is 0;
+    var integer: col is 0;
+    var integer: i is 1;
+    var integer: j is 1;
+    var integer: k is 1;
+    var integer: sideA is 1;
+    var integer: sideB is 1;
+    var integer: level is 1;
+    var integer: INF is 1000000000000000000;
+    var integer: qh is 1;
+    var integer: qt is 1;
+    var integer: curR is 0;
+    var integer: curC is 0;
+    var integer: nr is 0;
+    var integer: nc is 0;
+    var integer: di is 1;
+    var integer: cellR is 0;
+    var integer: cellC is 0;
+    var integer: best is 0;
+    var integer: wgt is 0;
+    var integer: nodes is 0;
+    var integer: heapN is 0;
+    var integer: popNode is 0;
+    var integer: popDist is 0;
+    var integer: nodeId is 0;
+    var integer: cellId is 0;
+    var integer: bi is 0;
+    var integer: bj is 0;
+    var integer: nodeSide is 0;
+    var integer: nbBi is 0;
+    var integer: nbBj is 0;
+    var integer: blockRoom is 0;
+    var integer: child is 0;
+    var integer: parent is 0;
+    var integer: smallest is 0;
+    var integer: swapTmp is 0;
+    var integer: reachedCount is 0;
+    var integer: tIndex is 0;
+    var array integer: ansSide is 4 times 0;
+    var array boolean: sideDone is 4 times FALSE;
+    var string: trimmed is "";
+    var char: roomChar is ' ';
+    var boolean: doneSide is FALSE;
+  begin
+    idx := 1;
+    while idx <= length(lines) do
+      trimmed := trim(lines[idx]);
+      if startsWith(trimmed, "Room ") then
+        roomChar := trimmed[7];
+        roomNames &:= roomChar;
+        roomCount := length(roomNames);
+        recStart &:= length(recRows) + 1;
+        recIdxStart &:= 0;
+        mundStart &:= length(mundRows) + 1;
+        roomSize &:= 0;
+        incr(idx);
+        while idx <= length(lines) and trim(lines[idx]) = "" do
+          incr(idx);
+        end while;
+        while idx <= length(lines) and trim(lines[idx]) = "" do
+          incr(idx);
+        end while;
+        w := 0;
+        while idx <= length(lines) and trim(lines[idx]) <> "" do
+          recRows &:= trim(lines[idx]);
+          if w = 0 then
+            w := length(trim(lines[idx]));
+          end if;
+          incr(idx);
+        end while;
+        roomSize[roomCount] := w;
+        while idx <= length(lines) and trim(lines[idx]) = "" do
+          incr(idx);
+        end while;
+        while idx <= length(lines) and trim(lines[idx]) <> "" do
+          mundRows &:= trim(lines[idx]);
+          incr(idx);
+        end while;
+      else
+        incr(idx);
+      end if;
+    end while;
+    recIdx := 0 times 0;
+    for room range 1 to roomCount do
+      w := roomSize[room];
+      for row range 0 to w - 1 do
+        for col range 1 to w do
+          recIdx &:= findRoom(roomNames, recRows[recStart[room] + row][col]);
+        end for;
+      end for;
+    end for;
+    recIdxStart[1] := 1;
+    for room range 2 to roomCount do
+      recIdxStart[room] := recIdxStart[room - 1] + roomSize[room - 1] * roomSize[room - 1];
+    end for;
+    for room range 1 to roomCount do
+      w := roomSize[room];
+      for row range 0 to w - 1 do
+        for col range 1 to w do
+          recIdx[recIdxStart[room] + row * w + col - 1] := findRoom(roomNames, recRows[recStart[room] + row][col]);
+        end for;
+      end for;
+    end for;
+    aggPrev := (roomCount * 16) times INF;
+    for room range 1 to roomCount do
+      w := roomSize[room];
+      for sideA range 1 to 4 do
+        dist := (w * w) times -1;
+        queueR := (w * w + 1) times 0;
+        queueC := (w * w + 1) times 0;
+        qh := 1;
+        qt := 0;
+        for i range 1 to w do
+          if sideA = 1 then
+            row := 1;
+            col := i;
+          elsif sideA = 3 then
+            row := w;
+            col := i;
+          elsif sideA = 4 then
+            row := i;
+            col := 1;
+          else
+            row := i;
+            col := w;
+          end if;
+          if mundRows[mundStart[room] + row - 1][col] = '.' then
+            if dist[(row - 1) * w + col] < 0 then
+              dist[(row - 1) * w + col] := 0;
+              incr(qt);
+              queueR[qt] := row;
+              queueC[qt] := col;
+            end if;
+          end if;
+        end for;
+        while qh <= qt do
+          curR := queueR[qh];
+          curC := queueC[qh];
+          incr(qh);
+          for di range 1 to 4 do
+            if di = 1 then
+              nr := curR - 1;
+              nc := curC;
+            elsif di = 2 then
+              nr := curR;
+              nc := curC + 1;
+            elsif di = 3 then
+              nr := curR + 1;
+              nc := curC;
+            else
+              nr := curR;
+              nc := curC - 1;
+            end if;
+            if nr >= 1 and nr <= w and nc >= 1 and nc <= w then
+              if mundRows[mundStart[room] + nr - 1][nc] = '.' then
+                if dist[(nr - 1) * w + nc] < 0 then
+                  dist[(nr - 1) * w + nc] := dist[(curR - 1) * w + curC] + 1;
+                  incr(qt);
+                  queueR[qt] := nr;
+                  queueC[qt] := nc;
+                end if;
+              end if;
+            end if;
+          end for;
+        end while;
+        for sideB range 1 to 4 do
+          best := INF;
+          for i range 1 to w do
+            if sideB = 1 then
+              row := 1;
+              col := i;
+            elsif sideB = 3 then
+              row := w;
+              col := i;
+            elsif sideB = 4 then
+              row := i;
+              col := 1;
+            else
+              row := i;
+              col := w;
+            end if;
+            if mundRows[mundStart[room] + row - 1][col] = '.' then
+              if dist[(row - 1) * w + col] >= 0 and dist[(row - 1) * w + col] < best then
+                best := dist[(row - 1) * w + col];
+              end if;
+            end if;
+          end for;
+          aggPrev[(room - 1) * 16 + (sideA - 1) * 4 + sideB] := best;
+        end for;
+      end for;
+    end for;
+    for level range 1 to 9 do
+      aggCur := (roomCount * 16) times INF;
+      for room range 1 to roomCount do
+        w := roomSize[room];
+        nodes := w * w * 4;
+        for sideA range 1 to 4 do
+          dist := nodes times INF;
+          heapN := 0;
+          for i range 1 to w do
+            if sideA = 1 then
+              bi := 0;
+              bj := i - 1;
+            elsif sideA = 3 then
+              bi := w - 1;
+              bj := i - 1;
+            elsif sideA = 4 then
+              bi := i - 1;
+              bj := 0;
+            else
+              bi := i - 1;
+              bj := w - 1;
+            end if;
+            nodeId := (bi * w + bj) * 4 + sideA - 1;
+            dist[nodeId + 1] := 0;
+            incr(heapN);
+            if heapN > length(heapNode) then
+              heapNode &:= nodeId;
+              heapDist &:= 0;
+            else
+              heapNode[heapN] := nodeId;
+              heapDist[heapN] := 0;
+            end if;
+          end for;
+          for i range 1 to 4 do
+            ansSide[i] := INF;
+            sideDone[i] := FALSE;
+          end for;
+          reachedCount := 0;
+          while heapN > 0 and reachedCount < 4 do
+            popNode := heapNode[1];
+            popDist := heapDist[1];
+            heapNode[1] := heapNode[heapN];
+            heapDist[1] := heapDist[heapN];
+            decr(heapN);
+            idx := 1;
+            while idx * 2 <= heapN do
+              child := idx * 2;
+              smallest := idx;
+              if heapDist[child] < heapDist[smallest] then
+                smallest := child;
+              end if;
+              if child + 1 <= heapN and heapDist[child + 1] < heapDist[smallest] then
+                smallest := child + 1;
+              end if;
+              if smallest <> idx then
+                swapTmp := heapNode[idx];
+                heapNode[idx] := heapNode[smallest];
+                heapNode[smallest] := swapTmp;
+                swapTmp := heapDist[idx];
+                heapDist[idx] := heapDist[smallest];
+                heapDist[smallest] := swapTmp;
+                idx := smallest;
+              else
+                idx := heapN + 1;
+              end if;
+            end while;
+            if popDist = dist[popNode + 1] then
+              cellId := popNode div 4;
+              nodeSide := popNode mod 4 + 1;
+              bi := cellId div w;
+              bj := cellId mod w;
+              doneSide := FALSE;
+              if nodeSide = 1 and bi = 0 then
+                doneSide := TRUE;
+              elsif nodeSide = 3 and bi = w - 1 then
+                doneSide := TRUE;
+              elsif nodeSide = 4 and bj = 0 then
+                doneSide := TRUE;
+              elsif nodeSide = 2 and bj = w - 1 then
+                doneSide := TRUE;
+              end if;
+              if doneSide and not sideDone[nodeSide] then
+                sideDone[nodeSide] := TRUE;
+                ansSide[nodeSide] := popDist;
+                incr(reachedCount);
+              end if;
+              if reachedCount < 4 then
+                blockRoom := recIdx[recIdxStart[room] + cellId];
+                for sideB range 1 to 4 do
+                  if sideB <> nodeSide then
+                    wgt := aggPrev[(blockRoom - 1) * 16 + (nodeSide - 1) * 4 + sideB];
+                    if wgt < INF and popDist < INF then
+                      child := cellId * 4 + sideB - 1;
+                      if popDist + wgt < dist[child + 1] then
+                        dist[child + 1] := popDist + wgt;
+                        incr(heapN);
+                        if heapN > length(heapNode) then
+                          heapNode &:= child;
+                          heapDist &:= popDist + wgt;
+                        else
+                          heapNode[heapN] := child;
+                          heapDist[heapN] := popDist + wgt;
+                        end if;
+                        idx := heapN;
+                        while idx > 1 do
+                          parent := idx div 2;
+                          if heapDist[idx] < heapDist[parent] then
+                            swapTmp := heapNode[idx];
+                            heapNode[idx] := heapNode[parent];
+                            heapNode[parent] := swapTmp;
+                            swapTmp := heapDist[idx];
+                            heapDist[idx] := heapDist[parent];
+                            heapDist[parent] := swapTmp;
+                            idx := parent;
+                          else
+                            idx := 1;
+                          end if;
+                        end while;
+                      end if;
+                    end if;
+                  end if;
+                end for;
+                nbBi := bi;
+                nbBj := bj;
+                if nodeSide = 1 then
+                  nbBi := bi - 1;
+                elsif nodeSide = 3 then
+                  nbBi := bi + 1;
+                elsif nodeSide = 4 then
+                  nbBj := bj - 1;
+                else
+                  nbBj := bj + 1;
+                end if;
+                if nbBi >= 0 and nbBi < w and nbBj >= 0 and nbBj < w then
+                  child := (nbBi * w + nbBj) * 4 + (oppositeSide(nodeSide) - 1);
+                  if popDist + 1 < dist[child + 1] then
+                    dist[child + 1] := popDist + 1;
+                    incr(heapN);
+                    if heapN > length(heapNode) then
+                      heapNode &:= child;
+                      heapDist &:= popDist + 1;
+                    else
+                      heapNode[heapN] := child;
+                      heapDist[heapN] := popDist + 1;
+                    end if;
+                    idx := heapN;
+                    while idx > 1 do
+                      parent := idx div 2;
+                      if heapDist[idx] < heapDist[parent] then
+                        swapTmp := heapNode[idx];
+                        heapNode[idx] := heapNode[parent];
+                        heapNode[parent] := swapTmp;
+                        swapTmp := heapDist[idx];
+                        heapDist[idx] := heapDist[parent];
+                        heapDist[parent] := swapTmp;
+                        idx := parent;
+                      else
+                        idx := 1;
+                      end if;
+                    end while;
+                  end if;
+                end if;
+              end if;
+            end if;
+          end while;
+          for sideB range 1 to 4 do
+            aggCur[(room - 1) * 16 + (sideA - 1) * 4 + sideB] := ansSide[sideB];
+          end for;
+        end for;
+      end for;
+      aggPrev := aggCur;
+    end for;
+    tIndex := findRoom(roomNames, 'T');
+    answer := str(aggPrev[(tIndex - 1) * 16 + (4 - 1) * 4 + 2]);
+  end func;
+
+const func string: partTwo (in array string: lines) is func
+  result
+    var string: answer is "";
+  begin
+    answer := partOne(lines);
+  end func;
