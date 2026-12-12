@@ -1,0 +1,224 @@
+$ include "seed7_05.s7i";
+$ include "../lib/aoc.s7i";
+$ include "bigint.s7i";
+
+const proc: loadProgram (in array string: rows,
+    inout array integer: progOp, inout array bigInteger: progC,
+    inout array boolean: progHasCond, inout array integer: progCmp,
+    inout array bigInteger: progY) is func
+  local
+    var string: line is "";
+    var array string: mainParts is 0 times "";
+    var array string: condParts is 0 times "";
+    var array string: instParts is 0 times "";
+    var array string: rhsParts is 0 times "";
+    var string: rhs is "";
+  begin
+    progOp := 0 times 0;
+    progC := 0 times bigInteger(0);
+    progHasCond := 0 times FALSE;
+    progCmp := 0 times 0;
+    progY := 0 times bigInteger(0);
+    for line range rows do
+      mainParts := split(line, " if ");
+      instParts := split(mainParts[1], " = ");
+      rhs := instParts[2];
+      if startsWith(rhs, "acc") then
+        rhsParts := split(rhs, " + ");
+        progOp &:= 0;
+        progC &:= bigInteger(rhsParts[2]);
+      else
+        progOp &:= 1;
+        progC &:= bigInteger(rhs[1 .. length(rhs) - 6]);
+      end if;
+      if length(mainParts) = 2 then
+        condParts := split(mainParts[2], " ");
+        progHasCond &:= TRUE;
+        if condParts[2] = "<" then
+          progCmp &:= 1;
+        else
+          progCmp &:= 2;
+        end if;
+        progY &:= bigInteger(condParts[3]);
+      else
+        progHasCond &:= FALSE;
+        progCmp &:= 0;
+        progY &:= bigInteger(0);
+      end if;
+    end for;
+  end func;
+
+const func string: partOne (in array string: lines) is func
+  result
+    var string: answer is "";
+  local
+    var array string: rows is 0 times "";
+    var array integer: progOp is 0 times 0;
+    var array bigInteger: progC is 0 times bigInteger(0);
+    var array boolean: progHasCond is 0 times FALSE;
+    var array integer: progCmp is 0 times 0;
+    var array bigInteger: progY is 0 times bigInteger(0);
+    var bigInteger: acc is bigInteger(2026);
+    var boolean: doRun is TRUE;
+    var integer: i is 1;
+  begin
+    rows := trimmedLines(lines);
+    loadProgram(rows, progOp, progC, progHasCond, progCmp, progY);
+    for i range 1 to length(progOp) do
+      doRun := TRUE;
+      if progHasCond[i] then
+        if progCmp[i] = 1 then
+          doRun := acc < progY[i];
+        else
+          doRun := acc > progY[i];
+        end if;
+      end if;
+      if doRun then
+        if progOp[i] = 0 then
+          acc := acc + progC[i];
+        else
+          acc := progC[i] - acc;
+        end if;
+      end if;
+    end for;
+    answer := str(acc);
+  end func;
+
+const func string: partTwo (in array string: lines) is func
+  result
+    var string: answer is "";
+  local
+    var array string: rows is 0 times "";
+    var array integer: progOp is 0 times 0;
+    var array bigInteger: progC is 0 times bigInteger(0);
+    var array boolean: progHasCond is 0 times FALSE;
+    var array integer: progCmp is 0 times 0;
+    var array bigInteger: progY is 0 times bigInteger(0);
+    var array bigInteger: lo is 0 times bigInteger(0);
+    var array bigInteger: hi is 0 times bigInteger(0);
+    var array bigInteger: preLo is 0 times bigInteger(0);
+    var array bigInteger: preHi is 0 times bigInteger(0);
+    var array bigInteger: trueLo is 0 times bigInteger(0);
+    var array bigInteger: trueHi is 0 times bigInteger(0);
+    var array bigInteger: falseLo is 0 times bigInteger(0);
+    var array bigInteger: falseHi is 0 times bigInteger(0);
+    var array bigInteger: newLo is 0 times bigInteger(0);
+    var array bigInteger: newHi is 0 times bigInteger(0);
+    var bigInteger: total is bigInteger(0);
+    var bigInteger: cval is bigInteger(0);
+    var bigInteger: yval is bigInteger(0);
+    var bigInteger: candLo is bigInteger(0);
+    var bigInteger: candHi is bigInteger(0);
+    var bigInteger: nextLo is bigInteger(0);
+    var bigInteger: nextHi is bigInteger(0);
+    var integer: instr is 0;
+    var integer: i is 1;
+    var integer: j is 1;
+    var integer: ti is 1;
+    var integer: fi is 1;
+    var integer: cmp is 0;
+    var boolean: takeTrue is TRUE;
+  begin
+    rows := trimmedLines(lines);
+    loadProgram(rows, progOp, progC, progHasCond, progCmp, progY);
+    lo &:= bigInteger(2026);
+    hi &:= bigInteger(2026);
+    for instr range length(progOp) downto 1 do
+      cval := progC[instr];
+      yval := progY[instr];
+      cmp := progCmp[instr];
+      preLo := 0 times bigInteger(0);
+      preHi := 0 times bigInteger(0);
+      if progOp[instr] = 0 then
+        for i range 1 to length(lo) do
+          preLo &:= lo[i] - cval;
+          preHi &:= hi[i] - cval;
+        end for;
+      else
+        for i range 1 to length(lo) do
+          j := length(lo) - i + 1;
+          preLo &:= cval - hi[j];
+          preHi &:= cval - lo[j];
+        end for;
+      end if;
+      trueLo := 0 times bigInteger(0);
+      trueHi := 0 times bigInteger(0);
+      falseLo := 0 times bigInteger(0);
+      falseHi := 0 times bigInteger(0);
+      if progHasCond[instr] then
+        for i range 1 to length(preLo) do
+          candLo := preLo[i];
+          candHi := preHi[i];
+          if cmp = 1 then
+            takeTrue := candLo < yval;
+            if candHi >= yval then
+              candHi := yval - bigInteger(1);
+            end if;
+          else
+            takeTrue := candHi > yval;
+            if candLo <= yval then
+              candLo := yval + bigInteger(1);
+            end if;
+          end if;
+          if candLo <= candHi then
+            trueLo &:= candLo;
+            trueHi &:= candHi;
+          end if;
+        end for;
+        for i range 1 to length(lo) do
+          candLo := lo[i];
+          candHi := hi[i];
+          if cmp = 1 then
+            if candLo < yval then
+              candLo := yval;
+            end if;
+            if candLo <= candHi then
+              falseLo &:= candLo;
+              falseHi &:= candHi;
+            end if;
+          else
+            if candHi > yval then
+              candHi := yval;
+            end if;
+            if candLo <= candHi then
+              falseLo &:= candLo;
+              falseHi &:= candHi;
+            end if;
+          end if;
+        end for;
+      else
+        trueLo := preLo;
+        trueHi := preHi;
+      end if;
+      newLo := 0 times bigInteger(0);
+      newHi := 0 times bigInteger(0);
+      ti := 1;
+      fi := 1;
+      while ti <= length(trueLo) or fi <= length(falseLo) do
+        if fi > length(falseLo) or (ti <= length(trueLo) and trueLo[ti] <= falseLo[fi]) then
+          nextLo := trueLo[ti];
+          nextHi := trueHi[ti];
+          incr(ti);
+        else
+          nextLo := falseLo[fi];
+          nextHi := falseHi[fi];
+          incr(fi);
+        end if;
+        if length(newLo) > 0 and nextLo <= newHi[length(newHi)] + bigInteger(1) then
+          if nextHi > newHi[length(newHi)] then
+            newHi[length(newHi)] := nextHi;
+          end if;
+        else
+          newLo &:= nextLo;
+          newHi &:= nextHi;
+        end if;
+      end while;
+      lo := newLo;
+      hi := newHi;
+    end for;
+    total := bigInteger(0);
+    for i range 1 to length(lo) do
+      total +:= hi[i] - lo[i] + bigInteger(1);
+    end for;
+    answer := str(total);
+  end func;
