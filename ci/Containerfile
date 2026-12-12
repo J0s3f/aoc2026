@@ -23,8 +23,9 @@ RUN apt-get update \
 COPY install-emsdk.sh /opt/ci/install-emsdk.sh
 RUN bash /opt/ci/install-emsdk.sh /opt/emsdk
 
-# Seed7 is pinned to a commit inside the script
+# Seed7 is pinned to a commit inside the script, which also applies the step tracer
 COPY build-seed7.sh /opt/ci/build-seed7.sh
+COPY seed7-stepper /opt/ci/seed7-stepper
 
 # native interpreter, like the `test` job
 RUN bash /opt/ci/build-seed7.sh native /root/seed7

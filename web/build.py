@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Compile every solutions/dayNN.sd7 to WebAssembly and assemble the GitHub Pages site.
 
-Needs a Seed7 tree built with Emscripten (src/mk_emccl.mak, then `make s7c`), emcc on
-PATH, node, and `npm ci` run in web/ (Tailwind CSS + daisyUI for the page). Usage:
+Needs a Seed7 tree built with Emscripten (src/mk_emccl.mak, then `make s7c`) with the step
+tracer from ci/seed7-stepper applied (ci/build-seed7.sh does both), emcc on PATH, node, and
+`npm ci` run in web/ (Tailwind CSS + daisyUI for the page). Usage:
 
   python3 web/build.py --seed7 ~/seed7-emcc [--out _site]
   python3 web/build.py --page-only            # just the page + CSS, to work on the design
@@ -11,14 +12,22 @@ For each day it runs the Seed7 compiler (s7c.js, itself running under node), cop
 dayNN.js/.wasm into <out>/wasm/, then runs the compiled program under node against
 data/examples/dayNN.txt and compares the result with data/answers/dayNN.json, so a
 broken wasm build fails CI instead of silently landing on the page.
+
+For the step-through debugger it also copies the Seed7 interpreter (bin/s7.js + s7.wasm,
+debug info stripped), the library files the solutions include (s7/lib.json) and the
+sources (src/), and runs every day once in that interpreter with step tracing under node,
+checking the answers again and that the trace is complete.
 """
 
 import argparse
 import json
+import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -26,7 +35,9 @@ SOLUTIONS = ROOT / "solutions"
 EXAMPLES = ROOT / "data" / "examples"
 ANSWERS = ROOT / "data" / "answers"
 WEB = ROOT / "web"
+LIB = ROOT / "lib"
 PART_RE = re.compile(r"^Part\s+([12])\s*:\s*(.*)$")
+INCLUDE_RE = re.compile(r'\binclude\s+"([^"]+)"')
 NODE = ["node", "--stack-size=8192"]
 
 
@@ -70,6 +81,11 @@ def smoke_test(js: Path, day: str) -> list[str]:
         [*NODE, str(js), example.relative_to(ROOT).as_posix()],
         cwd=ROOT, capture_output=True, text=True,
     )
+    return check_parts(proc, day)
+
+
+def check_parts(proc: subprocess.CompletedProcess, day: str) -> list[str]:
+    """Compare the "Part N: answer" lines of a run with data/answers/dayNN.json."""
     parts = {m.group(1): m.group(2).strip()
              for line in proc.stdout.splitlines() if (m := PART_RE.match(line.strip()))}
     answers_file = ANSWERS / f"day{day}.json"
@@ -82,6 +98,72 @@ def smoke_test(js: Path, day: str) -> list[str]:
         elif want is not None and got != "?" and str(want) != got:
             problems.append(f"day {day} part {n}: wasm build printed {got!r}, expected {want!r}")
     return problems
+
+
+def library_closure(seed7_lib: Path) -> dict[str, str]:
+    """The Seed7 library files the solutions include, directly or indirectly."""
+    todo = [p for p in sorted(SOLUTIONS.glob("day[0-9][0-9].sd7")) + sorted(LIB.glob("*.s7i"))]
+    seen: dict[str, str] = {}
+    while todo:
+        text = todo.pop().read_text(encoding="utf-8", errors="replace")
+        for name in INCLUDE_RE.findall(text):
+            path = seed7_lib / name
+            if name not in seen and "/" not in name and path.is_file():
+                seen[name] = path.read_text(encoding="utf-8", errors="replace")
+                todo.append(path)
+    return seen
+
+
+def copy_interpreter(seed7: Path, out: Path) -> None:
+    """s7.js/s7.wasm (the interpreter with the step tracer) and the library bundle."""
+    s7_dir = out / "s7"
+    s7_dir.mkdir()
+    js = (seed7 / "bin" / "s7.js").read_text(encoding="utf-8")
+    if "s7step_count" not in js:
+        sys.exit(f"error: {seed7}/bin/s7.js has no step tracer; build Seed7 with ci/build-seed7.sh")
+    (s7_dir / "s7.js").write_text(js, encoding="utf-8")
+    wasm_opt = shutil.which("wasm-opt") or (
+        os.environ.get("EMSDK") and str(Path(os.environ["EMSDK"]) / "upstream" / "bin" / "wasm-opt"))
+    if wasm_opt and Path(wasm_opt).exists():
+        subprocess.run([wasm_opt, "--strip-debug", "--strip-producers",
+                        str(seed7 / "bin" / "s7.wasm"), "-o", str(s7_dir / "s7.wasm")], check=True)
+    else:
+        print("note: wasm-opt not found, copying s7.wasm with its debug info", flush=True)
+        shutil.copy2(seed7 / "bin" / "s7.wasm", s7_dir / "s7.wasm")
+    lib = library_closure(seed7 / "lib")
+    (s7_dir / "lib.json").write_text(json.dumps(lib, separators=(",", ":")), encoding="utf-8")
+    print(f"interpreter: s7.wasm {(s7_dir / 's7.wasm').stat().st_size // 1024} KiB, "
+          f"{len(lib)} library files", flush=True)
+
+
+def trace_test(seed7: Path, out: Path, day: str) -> list[str]:
+    """Run the day in the interpreter with step tracing (under node, like the page does in a
+    worker) on the example; check the answers and that the trace files are complete."""
+    example = EXAMPLES / f"day{day}.txt"
+    if not example.exists() or example.stat().st_size == 0:
+        return []
+    with tempfile.TemporaryDirectory() as tmp:
+        trace = Path(tmp) / "trace.jsonl"
+        proc = subprocess.run(
+            [*NODE, str(out / "s7" / "s7.js"), "-q", "-l", str(seed7 / "lib"),
+             "-y", f"200000:{trace.as_posix()}", "-Y", ROOT.as_posix() + "/",
+             f"solutions/day{day}.sd7", example.relative_to(ROOT).as_posix()],
+            cwd=ROOT, capture_output=True, text=True,
+        )
+        problems = [p.replace("wasm build", "interpreter") for p in check_parts(proc, day)]
+        try:
+            events = [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()]
+            words = struct.unpack(f"<{trace.with_suffix('.jsonl.bin').stat().st_size // 4}I",
+                                  trace.with_suffix(".jsonl.bin").read_bytes())
+        except (OSError, ValueError) as e:
+            return problems + [f"day {day}: step trace unreadable: {e}"]
+        end = events[-1] if events else {}
+        steps = sum(1 for w in words if w >> 29 <= 2)
+        if end.get("t") != "end" or end.get("steps") != steps or steps == 0:
+            problems.append(f"day {day}: step trace incomplete (end={end}, {steps} steps in .bin)")
+        elif not any(e.get("t") == "file" and e["path"].endswith(f"/solutions/day{day}.sd7") for e in events):
+            problems.append(f"day {day}: step trace does not contain the solution's source")
+        return problems
 
 
 def build_css(out: Path) -> None:
@@ -111,6 +193,13 @@ def main() -> None:
     shutil.rmtree(out, ignore_errors=True)
     (out / "wasm").mkdir(parents=True)
     (out / "examples").mkdir()
+    (out / "src" / "solutions").mkdir(parents=True)
+    (out / "src" / "lib").mkdir()
+    lib_sources = sorted(LIB.glob("*.s7i"))
+    for path in lib_sources:
+        shutil.copy2(path, out / "src" / "lib" / path.name)
+    if not args.page_only:
+        copy_interpreter(args.seed7.expanduser().resolve(), out)
 
     days, problems = [], []
     for src in sorted(SOLUTIONS.glob("day[0-9][0-9].sd7")):
@@ -119,7 +208,15 @@ def main() -> None:
             print(f"compiling {src.name}", flush=True)
             compile_day(args.seed7.expanduser().resolve(), src, out / "wasm")
             problems += smoke_test(out / "wasm" / f"day{day}.js", day)
-        entry = {"day": int(day), "script": f"wasm/day{day}.js"}
+            print(f"tracing {src.name} in the interpreter", flush=True)
+            problems += trace_test(args.seed7.expanduser().resolve(), out, day)
+        shutil.copy2(src, out / "src" / "solutions" / src.name)
+        entry = {
+            "day": int(day), "script": f"wasm/day{day}.js",
+            # for the step-through debugger: files written into the interpreter's file system
+            "main": f"solutions/{src.name}",
+            "files": [f"src/solutions/{src.name}"] + [f"src/lib/{p.name}" for p in lib_sources],
+        }
         example = EXAMPLES / f"day{day}.txt"
         if example.exists() and example.stat().st_size > 0:
             shutil.copy2(example, out / "examples" / example.name)
@@ -127,7 +224,8 @@ def main() -> None:
         days.append(entry)
 
     (out / "days.json").write_text(json.dumps(days, indent=2) + "\n")
-    shutil.copy2(WEB / "index.html", out / "index.html")
+    for name in ("index.html", "stepper.js", "stepper-worker.js"):
+        shutil.copy2(WEB / name, out / name)
     build_css(out)
     (out / ".nojekyll").write_text("")
 

@@ -14,13 +14,14 @@
   </div>
 </header>
 
-<main class="mx-auto w-full max-w-4xl flex-1 space-y-6 p-4 md:p-8">
+<main id="main" class="mx-auto w-full max-w-4xl flex-1 space-y-6 p-4 md:p-8">
   <div>
     <h1 class="text-3xl font-bold">Run the solutions on your own input</h1>
     <p class="mt-2 text-base-content/70">These solutions are written in
       <a class="link link-primary" href="https://seed7.net/">Seed7</a> and compiled to WebAssembly.
       Paste your own puzzle input to solve it. The code runs in your browser, so your input is
-      never uploaded anywhere.</p>
+      never uploaded anywhere. To see how a solution works, run it step by step: you can go
+      forward and back line by line and watch every variable.</p>
   </div>
 
   <section class="card bg-base-100 shadow">
@@ -38,6 +39,19 @@
       </div>
 
       <fieldset class="fieldset">
+        <legend class="fieldset-legend">Run as</legend>
+        <div class="join">
+          <input class="join-item btn btn-sm" type="radio" name="mode" value="fast"
+                 aria-label="Compiled (fast)" checked>
+          <input class="join-item btn btn-sm" type="radio" name="mode" value="step"
+                 aria-label="Step through (slow)">
+        </div>
+        <p id="modeHint" class="label hidden whitespace-normal">Runs the Seed7 interpreter instead of
+          the compiled program and records every executed line with the values of all variables.
+          That is many times slower: the example input is the best place to start.</p>
+      </fieldset>
+
+      <fieldset class="fieldset">
         <legend class="fieldset-legend">Puzzle input</legend>
         <textarea id="input" class="textarea h-56 w-full font-mono text-xs" spellcheck="false"
                   placeholder="Paste your puzzle input here"></textarea>
@@ -46,8 +60,9 @@
       <div class="card-actions items-center">
         <button id="solve" type="button" class="btn btn-primary" disabled>
           <span id="spinner" class="loading loading-spinner loading-sm hidden"></span>
-          Solve
+          <span id="solveLabel">Solve</span>
         </button>
+        <button id="cancel" type="button" class="btn btn-ghost hidden">Stop</button>
         <span id="status" class="text-sm text-base-content/70" role="status"></span>
       </div>
 
@@ -68,6 +83,45 @@
     </div>
   </section>
 
+  <section id="dbg" class="card hidden bg-base-100 shadow">
+    <div class="card-body gap-3 p-4">
+      <div class="flex flex-wrap items-center gap-1">
+        <div class="join">
+          <button id="dbgFirst" type="button" class="join-item btn btn-sm" title="First step (Home)">⏮</button>
+          <button id="dbgReverse" type="button" class="join-item btn btn-sm" title="Back to the previous breakpoint (Shift+F8)">⏪</button>
+          <button id="dbgBackOver" type="button" class="join-item btn btn-sm" title="Back over calls (Shift+←)">↶</button>
+          <button id="dbgBack" type="button" class="join-item btn btn-sm" title="Step back (←)">◀</button>
+          <button id="dbgNext" type="button" class="join-item btn btn-sm btn-primary" title="Step (→)">▶</button>
+          <button id="dbgOver" type="button" class="join-item btn btn-sm" title="Step over calls (Shift+→)">↷</button>
+          <button id="dbgOut" type="button" class="join-item btn btn-sm" title="Step out of this function (↑)">⤴</button>
+          <button id="dbgContinue" type="button" class="join-item btn btn-sm" title="Continue to the next breakpoint (F8)">⏩</button>
+          <button id="dbgLast" type="button" class="join-item btn btn-sm" title="Last step (End)">⏭</button>
+        </div>
+        <span id="dbgStep" class="ml-2 font-mono text-sm"></span>
+        <span id="dbgLoading" class="loading loading-spinner loading-xs hidden"></span>
+      </div>
+      <input id="dbgSlider" type="range" class="range range-xs w-full" min="0" max="0" value="0"
+             aria-label="Step">
+      <p id="dbgStatus" class="text-xs text-base-content/60"></p>
+      <div class="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div class="min-w-0">
+          <div id="dbgFiles" class="tabs tabs-box tabs-xs mb-1"></div>
+          <div id="dbgCode" class="max-h-[70vh] min-h-64 overflow-auto rounded-box bg-base-200 py-2 font-mono text-xs leading-5"></div>
+          <p class="mt-1 text-xs text-base-content/60">Click a line number to set a breakpoint.
+            Keys: ← → step, Shift+← → step over calls, ↑ step out, F8 next breakpoint.</p>
+        </div>
+        <div class="min-w-0">
+          <h2 class="mb-1 text-sm font-semibold">Call stack and variables</h2>
+          <div id="dbgFrames" class="flex max-h-[70vh] flex-col gap-2 overflow-auto"></div>
+        </div>
+      </div>
+      <div>
+        <h2 class="mb-1 text-sm font-semibold">Output so far</h2>
+        <pre id="dbgOutput" class="max-h-40 overflow-auto rounded-box bg-base-200 p-3 text-xs"></pre>
+      </div>
+    </div>
+  </section>
+
   <details class="collapse collapse-arrow bg-base-100 shadow">
     <summary class="collapse-title font-medium">Program output</summary>
     <div class="collapse-content">
@@ -81,6 +135,7 @@
     solutions and this page are an unofficial fan project</p>
 </footer>
 
+<script src="stepper.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -99,6 +154,17 @@ function setStatus(text, isError = false) {
 function setRunning(running) {
   $("solve").disabled = running;
   $("spinner").classList.toggle("hidden", !running);
+  $("cancel").classList.toggle("hidden", !running);
+}
+
+function mode() {
+  return document.querySelector('input[name="mode"]:checked').value;
+}
+
+function onModeChange() {
+  const step = mode() === "step";
+  $("modeHint").classList.toggle("hidden", !step);
+  $("solveLabel").textContent = step ? "Solve step by step" : "Solve";
 }
 
 function selectedDay() {
@@ -138,7 +204,7 @@ Module.onAbort = what => send("fail", "aborted: " + what);
 function finish(message, isError) {
   if (!current) return;
   clearTimeout(current.timer);
-  current.iframe.remove();
+  current.iframe?.remove();
   current = null;
   setRunning(false);
   setStatus(message, isError);
@@ -174,10 +240,26 @@ function solve() {
   if (!day) return;
   if (!input.trim()) { setStatus("Paste a puzzle input first.", true); return; }
   if (current) finish("", false);
+  Stepper.stop();
   const input_ = input.endsWith("\n") ? input : input + "\n";
   $("part1").textContent = $("part2").textContent = "—";
   $("log").textContent = "";
   setRunning(true);
+  if (mode() === "step") {
+    $("main").classList.replace("max-w-4xl", "max-w-7xl");
+    const id = ++runId;
+    current = { id, started: performance.now(), parts: {} };
+    const mine = () => current && current.id === id;
+    Stepper.start(day, input_, {
+      onStatus: text => mine() && setStatus(text),
+      onLog: text => { if (mine()) $("log").textContent += text + "\n"; },
+      onPart: (n, value) => { if (mine()) $("part" + n).textContent = value; },
+      onDone: (message, isError) => { if (mine()) finish(message, isError); },
+    });
+    return;
+  }
+  $("dbg").classList.add("hidden");
+  $("main").classList.replace("max-w-7xl", "max-w-4xl");
   setStatus(`Running day ${day.day}…`);
   const id = ++runId;
   const iframe = document.createElement("iframe");
@@ -222,6 +304,15 @@ async function init() {
 }
 
 $("day").addEventListener("change", onDayChange);
+for (const radio of document.querySelectorAll('input[name="mode"]')) {
+  radio.addEventListener("change", onModeChange);
+}
+$("cancel").addEventListener("click", () => {
+  Stepper.stop();
+  finish("Stopped.", false);
+});
+Stepper.init();
+onModeChange();
 $("solve").addEventListener("click", solve);
 $("example").addEventListener("click", loadExample);
 $("file").addEventListener("change", async e => {

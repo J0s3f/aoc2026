@@ -4,7 +4,7 @@ name: CI
 #        (`aoc.py check`) and keep the status table in README.md up to date.
 # pages: build Seed7 with Emscripten, compile every day to WebAssembly and publish
 #        web/index.html to GitHub Pages, where anyone can run the solutions on their
-#        own puzzle input in the browser.
+#        own puzzle input in the browser, compiled or step by step in the interpreter.
 
 on:
   push:
@@ -12,8 +12,9 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Seed7 is pinned to a commit in ci/build-seed7.sh and Emscripten in ci/install-emsdk.sh
-# (the cache keys hash those files). ci/Containerfile uses the same two scripts.
+# Seed7 is pinned to a commit in ci/build-seed7.sh and Emscripten in ci/install-emsdk.sh;
+# ci/build-seed7.sh also adds the step tracer from ci/seed7-stepper to the interpreter
+# (the cache keys hash all of these). ci/Containerfile uses the same scripts.
 
 jobs:
   test:
@@ -30,7 +31,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/seed7
-          key: seed7-native-ubuntu-24.04-${{ hashFiles('ci/build-seed7.sh') }}
+          key: seed7-native-ubuntu-24.04-${{ hashFiles('ci/build-seed7.sh', 'ci/seed7-stepper/*') }}
 
       - name: Build Seed7
         if: steps.cache-seed7.outputs.cache-hit != 'true'
@@ -135,7 +136,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/seed7-emcc
-          key: seed7-emcc-ubuntu-24.04-${{ hashFiles('ci/install-emsdk.sh', 'ci/build-seed7.sh') }}
+          key: seed7-emcc-ubuntu-24.04-${{ hashFiles('ci/install-emsdk.sh', 'ci/build-seed7.sh', 'ci/seed7-stepper/*') }}
 
       - name: Build Seed7 with Emscripten
         if: steps.cache-seed7-emcc.outputs.cache-hit != 'true'

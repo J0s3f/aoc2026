@@ -2,7 +2,23 @@
    compiles it with the Tailwind CLI into _site/app.css. */
 @import "tailwindcss" source(none);
 @source "./index.html";
+@source "./stepper.js";
 
 @plugin "daisyui" {
   themes: emerald --default, forest --prefersdark;
+}
+
+/* step-through debugger: markers in the line number gutter */
+.dbg-bp .dbg-mark::before {
+  content: "●";
+  color: var(--color-error);
+}
+.dbg-cur .dbg-mark::before {
+  content: "▶";
+}
+.dbg-bp.dbg-cur .dbg-mark::before {
+  color: var(--color-error);
+}
+.dbg-gutter:hover .dbg-num {
+  opacity: 1;
 }

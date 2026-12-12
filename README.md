@@ -13,6 +13,8 @@ drive the Seed7 interpreter instead of Rust binaries.
 > ### ▶ [Run the solutions in your browser](https://j0s3f.github.io/aoc2026/)
 > Paste your own puzzle input and get both answers from the Seed7 solutions, compiled to
 > WebAssembly. Everything runs locally in your browser, and your input is never uploaded.
+> Or pick **Step through** to run a solution in the Seed7 interpreter and step through it line
+> by line, forwards and backwards, watching the call stack and every variable.
 
 <!-- status:start -->
 **24 ⭐** — every part is run against the puzzle's example by CI on each push (`python aoc.py check`); parts the example cannot check count once adventofcode.com accepted them.
@@ -107,7 +109,9 @@ data/answers/          expected example answers per day, used by `test`, plus wh
 aoc.py                 the harness itself
 web/index.html         the in-browser solver page (published to GitHub Pages)
 web/app.css            its Tailwind CSS + daisyUI source (web/package.json pins the versions)
+web/stepper.js         the step-through debugger on that page (+ stepper-worker.js)
 web/build.py           compiles every day to WebAssembly and assembles the Pages site
+ci/seed7-stepper/      step tracer patched into the Seed7 interpreter for the debugger
 .github/workflows/ci.yml  CI: example tests + README table, wasm build + Pages deploy
 ci/                    the same pipeline in a local container (wslc or docker/podman)
 ```
@@ -124,6 +128,15 @@ On a push to `main` it also builds Seed7 with Emscripten and compiles every
 example. It then publishes [`web/index.html`](web/index.html) to GitHub Pages, where anyone can
 paste their own puzzle input and run the solution in their browser (the input never leaves the
 browser). One-time setup: **Settings → Pages → Source: GitHub Actions**.
+
+The page can also run a day in the Seed7 interpreter (`s7`, built to WebAssembly) instead of
+the compiled program, and step through it. For that, [`ci/build-seed7.sh`](ci/build-seed7.sh)
+applies [`ci/seed7-stepper`](ci/seed7-stepper) to the Seed7 sources: a tracer hooked into the
+interpreter's call and function activation code (options `-y`, `-Y`, `-W`, see the head of
+`s7step.c`). It writes every executed line of the solution's files as a compact record. It
+writes the variable values only for a window of steps; the page runs the program again to record
+the values when you go elsewhere. Compiled programs are not affected. `web/build.py` runs every
+day once with tracing under node and fails if an answer or the trace is wrong.
 
 Seed7 and Emscripten are pinned: Seed7 to a commit in [`ci/build-seed7.sh`](ci/build-seed7.sh), and
 emsdk 7.0.1 to a commit in [`ci/install-emsdk.sh`](ci/install-emsdk.sh). emsdk is always installed
