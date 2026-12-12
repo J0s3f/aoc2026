@@ -1,0 +1,622 @@
+$ include "seed7_05.s7i";
+$ include "../lib/aoc.s7i";
+$ include "bigint.s7i";
+
+const func integer: tileCodeOf (in char: tile) is func
+  result
+    var integer: code is -1;
+  begin
+    if tile = '.' then
+      code := 0;
+    elsif tile = '|' then
+      code := 1;
+    elsif tile = '-' then
+      code := 2;
+    elsif tile = 'F' then
+      code := 3;
+    elsif tile = '7' then
+      code := 4;
+    elsif tile = 'L' then
+      code := 5;
+    elsif tile = 'J' then
+      code := 6;
+    end if;
+  end func;
+
+const func integer: shapeMaskOf (in integer: code) is func
+  result
+    var integer: shapeMask is 0;
+  begin
+    if code = 1 then
+      shapeMask := 5;
+    elsif code = 2 then
+      shapeMask := 10;
+    elsif code = 3 then
+      shapeMask := 6;
+    elsif code = 4 then
+      shapeMask := 12;
+    elsif code = 5 then
+      shapeMask := 3;
+    elsif code = 6 then
+      shapeMask := 9;
+    end if;
+  end func;
+
+const func integer: codeFromMask (in integer: shapeMask) is func
+  result
+    var integer: code is 0;
+  begin
+    if shapeMask = 5 then
+      code := 1;
+    elsif shapeMask = 10 then
+      code := 2;
+    elsif shapeMask = 6 then
+      code := 3;
+    elsif shapeMask = 12 then
+      code := 4;
+    elsif shapeMask = 3 then
+      code := 5;
+    elsif shapeMask = 9 then
+      code := 6;
+    end if;
+  end func;
+
+const func char: shapeCharOf (in integer: code) is func
+  result
+    var char: resultChar is ' ';
+  begin
+    if code = 1 then
+      resultChar := '|';
+    elsif code = 2 then
+      resultChar := '-';
+    elsif code = 3 then
+      resultChar := 'F';
+    elsif code = 4 then
+      resultChar := '7';
+    elsif code = 5 then
+      resultChar := 'L';
+    elsif code = 6 then
+      resultChar := 'J';
+    end if;
+  end func;
+
+const func integer: costOf (in integer: code) is func
+  result
+    var integer: cost is 0;
+  begin
+    if code = 1 then
+      cost := 2;
+    elsif code = 2 then
+      cost := 3;
+    elsif code = 3 then
+      cost := 5;
+    elsif code = 4 then
+      cost := 7;
+    elsif code = 5 then
+      cost := 11;
+    elsif code = 6 then
+      cost := 13;
+    end if;
+  end func;
+
+const func integer: bitCountOf (in integer: value) is func
+  result
+    var integer: count is 0;
+  local
+    var integer: remaining is 0;
+  begin
+    remaining := value;
+    while remaining > 0 do
+      if remaining mod 2 = 1 then
+        incr(count);
+      end if;
+      remaining := remaining div 2;
+    end while;
+  end func;
+
+const proc: considerDirection (in array string: grid, in integer: rows,
+    in integer: cols, in integer: row, in integer: col, in integer: rowDelta,
+    in integer: colDelta, in integer: bit, in integer: oppositeBit,
+    inout integer: forcedMask, inout integer: possibleMask) is func
+  local
+    var integer: nextRow is 0;
+    var integer: nextCol is 0;
+    var integer: code is 0;
+  begin
+    nextRow := row + rowDelta;
+    nextCol := col + colDelta;
+    if nextRow >= 1 and nextRow <= rows and nextCol >= 1 and nextCol <= cols then
+      code := tileCodeOf(grid[nextRow][nextCol]);
+      if code = 0 then
+        possibleMask +:= bit;
+      elsif code > 0 then
+        if (shapeMaskOf(code) div oppositeBit) mod 2 = 1 then
+          forcedMask +:= bit;
+          possibleMask +:= bit;
+        end if;
+      end if;
+    end if;
+  end func;
+
+const proc: setCell (inout array string: grid, in integer: row, in integer: col,
+    in char: tile) is func
+  local
+    var string: rebuilt is "";
+    var integer: i is 1;
+  begin
+    for i range 1 to length(grid[row]) do
+      if i = col then
+        rebuilt &:= tile;
+      else
+        rebuilt &:= grid[row][i];
+      end if;
+    end for;
+    grid[row] := rebuilt;
+  end func;
+
+const proc: deduceForced (inout array string: grid, in integer: rows,
+    in integer: cols) is func
+  local
+    var integer: row is 1;
+    var integer: col is 1;
+    var integer: forcedMask is 0;
+    var integer: possibleMask is 0;
+    var integer: candidateMask is 0;
+    var integer: code is 0;
+    var boolean: changed is TRUE;
+  begin
+    while changed do
+      changed := FALSE;
+      for row range 1 to rows do
+        for col range 1 to cols do
+          if grid[row][col] = '.' then
+            forcedMask := 0;
+            possibleMask := 0;
+            considerDirection(grid, rows, cols, row, col, -1, 0, 1, 4, forcedMask, possibleMask);
+            considerDirection(grid, rows, cols, row, col, 1, 0, 4, 1, forcedMask, possibleMask);
+            considerDirection(grid, rows, cols, row, col, 0, -1, 8, 2, forcedMask, possibleMask);
+            considerDirection(grid, rows, cols, row, col, 0, 1, 2, 8, forcedMask, possibleMask);
+            candidateMask := 0;
+            if bitCountOf(forcedMask) = 2 then
+              candidateMask := forcedMask;
+            elsif bitCountOf(possibleMask) = 2 then
+              candidateMask := possibleMask;
+            end if;
+            code := codeFromMask(candidateMask);
+            if code <> 0 then
+              setCell(grid, row, col, shapeCharOf(code));
+              changed := TRUE;
+            end if;
+          end if;
+        end for;
+      end for;
+    end while;
+  end func;
+
+const func boolean: hasBit (in integer: mask, in integer: bitValue) is func
+  result
+    var boolean: found is FALSE;
+  begin
+    if (mask div bitValue) mod 2 = 1 then
+      found := TRUE;
+    end if;
+  end func;
+
+const func integer: rowDeltaOf (in integer: dir) is func
+  result
+    var integer: delta is 0;
+  begin
+    if dir = 1 then
+      delta := -1;
+    elsif dir = 2 then
+      delta := 1;
+    end if;
+  end func;
+
+const func integer: colDeltaOf (in integer: dir) is func
+  result
+    var integer: delta is 0;
+  begin
+    if dir = 3 then
+      delta := -1;
+    elsif dir = 4 then
+      delta := 1;
+    end if;
+  end func;
+
+const func integer: bitOfDir (in integer: dir) is func
+  result
+    var integer: bitValue is 1;
+  begin
+    if dir = 1 then
+      bitValue := 1;
+    elsif dir = 2 then
+      bitValue := 4;
+    elsif dir = 3 then
+      bitValue := 8;
+    else
+      bitValue := 2;
+    end if;
+  end func;
+
+const func integer: oppositeDir (in integer: dir) is func
+  result
+    var integer: opposite is 1;
+  begin
+    if dir = 1 then
+      opposite := 2;
+    elsif dir = 2 then
+      opposite := 1;
+    elsif dir = 3 then
+      opposite := 4;
+    elsif dir = 4 then
+      opposite := 3;
+    end if;
+  end func;
+
+const func boolean: maskAllowed (in integer: mask, in integer: forcedMask,
+    in integer: forbiddenMask) is func
+  result
+    var boolean: allowed is TRUE;
+  local
+    var integer: dir is 1;
+    var integer: bitValue is 0;
+  begin
+    for dir range 1 to 4 do
+      bitValue := bitOfDir(dir);
+      if hasBit(forcedMask, bitValue) and not hasBit(mask, bitValue) then
+        allowed := FALSE;
+      end if;
+      if hasBit(forbiddenMask, bitValue) and hasBit(mask, bitValue) then
+        allowed := FALSE;
+      end if;
+    end for;
+  end func;
+
+const proc: cellCandidates (in array string: grid, in integer: rows,
+    in integer: cols, in integer: row, in integer: col,
+    inout array integer: candidates, inout integer: candCount) is func
+  local
+    var integer: forcedMask is 0;
+    var integer: forbiddenMask is 0;
+    var integer: nr is 0;
+    var integer: nc is 0;
+    var integer: code is 0;
+    var integer: nMask is 0;
+    var integer: dir is 1;
+    var integer: bitValue is 0;
+    var integer: oppBit is 0;
+    var integer: mi is 1;
+    var array integer: allMasks is 6 times 0;
+  begin
+    allMasks[1] := 5;
+    allMasks[2] := 10;
+    allMasks[3] := 6;
+    allMasks[4] := 12;
+    allMasks[5] := 3;
+    allMasks[6] := 9;
+    candidates := 6 times 0;
+    candCount := 0;
+    for dir range 1 to 4 do
+      bitValue := bitOfDir(dir);
+      oppBit := bitOfDir(oppositeDir(dir));
+      nr := row + rowDeltaOf(dir);
+      nc := col + colDeltaOf(dir);
+      if nr < 1 or nr > rows or nc < 1 or nc > cols then
+        forbiddenMask +:= bitValue;
+      else
+        code := tileCodeOf(grid[nr][nc]);
+        if code = -1 then
+          forbiddenMask +:= bitValue;
+        elsif code > 0 then
+          nMask := shapeMaskOf(code);
+          if hasBit(nMask, oppBit) then
+            forcedMask +:= bitValue;
+          else
+            forbiddenMask +:= bitValue;
+          end if;
+        end if;
+      end if;
+    end for;
+    for mi range 1 to 6 do
+      if maskAllowed(allMasks[mi], forcedMask, forbiddenMask) then
+        incr(candCount);
+        candidates[candCount] := allMasks[mi];
+      end if;
+    end for;
+  end func;
+
+const func boolean: prematureCycle (in array string: grid, in integer: rows,
+    in integer: cols, in integer: startRow, in integer: startCol,
+    in integer: totalCells) is func
+  result
+    var boolean: premature is FALSE;
+  local
+    var integer: curRow is 0;
+    var integer: curCol is 0;
+    var integer: prevRow is 0;
+    var integer: prevCol is 0;
+    var integer: nextRow is 0;
+    var integer: nextCol is 0;
+    var integer: code is 0;
+    var integer: mask is 0;
+    var integer: seen is 0;
+    var integer: dir is 1;
+    var boolean: closed is FALSE;
+    var boolean: advanced is FALSE;
+  begin
+    curRow := startRow;
+    curCol := startCol;
+    while not closed do
+      code := tileCodeOf(grid[curRow][curCol]);
+      if code <= 0 then
+        closed := TRUE;
+      else
+        mask := shapeMaskOf(code);
+        incr(seen);
+        advanced := FALSE;
+        for dir range 1 to 4 do
+          if not advanced and hasBit(mask, bitOfDir(dir)) then
+            nextRow := curRow + rowDeltaOf(dir);
+            nextCol := curCol + colDeltaOf(dir);
+            if nextRow <> prevRow or nextCol <> prevCol then
+              advanced := TRUE;
+              if nextRow = startRow and nextCol = startCol then
+                closed := TRUE;
+                if seen < totalCells then
+                  premature := TRUE;
+                end if;
+              else
+                prevRow := curRow;
+                prevCol := curCol;
+                curRow := nextRow;
+                curCol := nextCol;
+              end if;
+            end if;
+          end if;
+        end for;
+        if not advanced then
+          closed := TRUE;
+        end if;
+        if seen > totalCells + 5 then
+          closed := TRUE;
+        end if;
+      end if;
+    end while;
+  end func;
+
+const func boolean: propagateLoop (inout array string: grid, in integer: rows,
+    in integer: cols, in integer: totalCells) is func
+  result
+    var boolean: ok is TRUE;
+  local
+    var array integer: candidates is 6 times 0;
+    var integer: candCount is 0;
+    var integer: row is 1;
+    var integer: col is 1;
+    var boolean: changed is TRUE;
+  begin
+    while changed and ok do
+      changed := FALSE;
+      for row range 1 to rows do
+        for col range 1 to cols do
+          if grid[row][col] = '.' then
+            cellCandidates(grid, rows, cols, row, col, candidates, candCount);
+            if candCount = 0 then
+              ok := FALSE;
+            elsif candCount = 1 then
+              setCell(grid, row, col, shapeCharOf(codeFromMask(candidates[1])));
+              changed := TRUE;
+              if prematureCycle(grid, rows, cols, row, col, totalCells) then
+                ok := FALSE;
+              end if;
+            end if;
+          end if;
+        end for;
+      end for;
+    end while;
+  end func;
+
+const func boolean: completesLoop (in array string: grid, in integer: rows,
+    in integer: cols, in integer: totalCells) is func
+  result
+    var boolean: good is FALSE;
+  local
+    var integer: curRow is 0;
+    var integer: curCol is 0;
+    var integer: startRow is 0;
+    var integer: startCol is 0;
+    var integer: prevRow is 0;
+    var integer: prevCol is 0;
+    var integer: nextRow is 0;
+    var integer: nextCol is 0;
+    var integer: code is 0;
+    var integer: mask is 0;
+    var integer: seen is 0;
+    var integer: row is 1;
+    var integer: col is 1;
+    var integer: dir is 1;
+    var boolean: foundStart is FALSE;
+    var boolean: done is FALSE;
+    var boolean: advanced is FALSE;
+    var boolean: allAssigned is TRUE;
+  begin
+    for row range 1 to rows do
+      for col range 1 to cols do
+        code := tileCodeOf(grid[row][col]);
+        if code = 0 then
+          allAssigned := FALSE;
+        elsif code > 0 and not foundStart then
+          foundStart := TRUE;
+          startRow := row;
+          startCol := col;
+        end if;
+      end for;
+    end for;
+    if allAssigned and foundStart then
+      curRow := startRow;
+      curCol := startCol;
+      while not done do
+        code := tileCodeOf(grid[curRow][curCol]);
+        if code <= 0 then
+          done := TRUE;
+        else
+          mask := shapeMaskOf(code);
+          incr(seen);
+          advanced := FALSE;
+          for dir range 1 to 4 do
+            if not advanced and hasBit(mask, bitOfDir(dir)) then
+              nextRow := curRow + rowDeltaOf(dir);
+              nextCol := curCol + colDeltaOf(dir);
+              if nextRow <> prevRow or nextCol <> prevCol then
+                advanced := TRUE;
+                if nextRow = startRow and nextCol = startCol then
+                  done := TRUE;
+                else
+                  prevRow := curRow;
+                  prevCol := curCol;
+                  curRow := nextRow;
+                  curCol := nextCol;
+                end if;
+              end if;
+            end if;
+          end for;
+          if not advanced then
+            done := TRUE;
+          end if;
+          if seen > totalCells + 5 then
+            done := TRUE;
+          end if;
+        end if;
+      end while;
+      good := seen = totalCells;
+    end if;
+  end func;
+
+const proc: searchLoop (in array string: grid, in integer: rows,
+    in integer: cols, in integer: totalCells, inout boolean: solved,
+    inout array string: solution) is func
+  local
+    var array integer: candidates is 6 times 0;
+    var array integer: bestCandidates is 6 times 0;
+    var array string: trial is 0 times "";
+    var integer: candCount is 0;
+    var integer: bestCount is 0;
+    var integer: row is 1;
+    var integer: col is 1;
+    var integer: bestRow is 0;
+    var integer: bestCol is 0;
+    var integer: mi is 1;
+  begin
+    if not solved then
+      bestRow := 0;
+      bestCol := 0;
+      bestCount := 0;
+      for row range 1 to rows do
+        for col range 1 to cols do
+          if grid[row][col] = '.' then
+            cellCandidates(grid, rows, cols, row, col, candidates, candCount);
+            if candCount = 0 then
+              bestRow := -1;
+            elsif bestRow = 0 or candCount < bestCount then
+              bestRow := row;
+              bestCol := col;
+              bestCount := candCount;
+              bestCandidates := candidates;
+            end if;
+          end if;
+        end for;
+      end for;
+      if bestRow = -1 then
+        solved := FALSE;
+      elsif bestRow = 0 then
+        if completesLoop(grid, rows, cols, totalCells) then
+          solved := TRUE;
+          solution := grid;
+        end if;
+      else
+        for mi range 1 to bestCount do
+          if not solved then
+            trial := grid;
+            setCell(trial, bestRow, bestCol, shapeCharOf(codeFromMask(bestCandidates[mi])));
+            if not prematureCycle(trial, rows, cols, bestRow, bestCol, totalCells) then
+              if propagateLoop(trial, rows, cols, totalCells) then
+                searchLoop(trial, rows, cols, totalCells, solved, solution);
+              end if;
+            end if;
+          end if;
+        end for;
+      end if;
+    end if;
+  end func;
+
+const func bigInteger: printTotalOf (in array string: grid, in integer: rows,
+    in integer: cols) is func
+  result
+    var bigInteger: total is bigInteger(0);
+  local
+    var integer: row is 1;
+    var integer: col is 1;
+    var integer: code is 0;
+  begin
+    for row range 1 to rows do
+      for col range 1 to cols do
+        code := tileCodeOf(grid[row][col]);
+        if code > 0 then
+          total +:= bigInteger(costOf(code)) *
+            bigInteger(1 + (row - 1) + (col - 1) * 1000);
+        end if;
+      end for;
+    end for;
+  end func;
+
+const func string: partOne (in array string: lines) is func
+  result
+    var string: answer is "";
+  local
+    var array string: grid is 0 times "";
+    var integer: rows is 0;
+    var integer: cols is 0;
+  begin
+    grid := trimmedLines(lines);
+    rows := length(grid);
+    if rows > 0 then
+      cols := length(grid[1]);
+    end if;
+    deduceForced(grid, rows, cols);
+    answer := str(printTotalOf(grid, rows, cols));
+  end func;
+
+const func string: partTwo (in array string: lines) is func
+  result
+    var string: answer is "";
+  local
+    var array string: grid is 0 times "";
+    var array string: solution is 0 times "";
+    var integer: rows is 0;
+    var integer: cols is 0;
+    var integer: row is 1;
+    var integer: col is 1;
+    var integer: totalCells is 0;
+    var boolean: solved is FALSE;
+  begin
+    grid := trimmedLines(lines);
+    rows := length(grid);
+    if rows > 0 then
+      cols := length(grid[1]);
+    end if;
+    deduceForced(grid, rows, cols);
+    for row range 1 to rows do
+      for col range 1 to cols do
+        if tileCodeOf(grid[row][col]) <> -1 then
+          incr(totalCells);
+        end if;
+      end for;
+    end for;
+    if propagateLoop(grid, rows, cols, totalCells) then
+      searchLoop(grid, rows, cols, totalCells, solved, solution);
+    end if;
+    if solved then
+      answer := str(printTotalOf(solution, rows, cols));
+    end if;
+  end func;
