@@ -1,0 +1,527 @@
+$ include "seed7_05.s7i";
+$ include "../lib/aoc.s7i";
+$ include "bigint.s7i";
+
+const type: bigSet is set of bigInteger;
+
+const func integer: popCountOf (in integer: value) is func
+  result
+    var integer: count is 0;
+  local
+    var integer: rest is 0;
+  begin
+    rest := value;
+    while rest > 0 do
+      if rest mod 2 = 1 then
+        incr(count);
+      end if;
+      rest := rest div 2;
+    end while;
+  end func;
+
+const proc: addRobotOrShelter (in array string: grid, in integer: rows,
+    in integer: cols, in char: tile, inout array integer: rowsAt,
+    inout array integer: colsAt) is func
+  local
+    var integer: row is 1;
+    var integer: col is 1;
+  begin
+    for row range 1 to rows do
+      for col range 1 to cols do
+        if grid[row][col] = tile then
+          rowsAt &:= row;
+          colsAt &:= col;
+        end if;
+      end for;
+    end for;
+  end func;
+
+const func integer: regionCost (in array string: grid) is func
+  result
+    var integer: answer is 0;
+  local
+    var array integer: robotR is 0 times 0;
+    var array integer: robotC is 0 times 0;
+    var array integer: shelterR is 0 times 0;
+    var array integer: shelterC is 0 times 0;
+    var array integer: distArr is 0 times 0;
+    var array integer: dist is 0 times 0;
+    var array integer: queueR is 0 times 0;
+    var array integer: queueC is 0 times 0;
+    var array integer: dp is 0 times 0;
+    var integer: rows is 0;
+    var integer: cols is 0;
+    var integer: n is 0;
+    var integer: i is 1;
+    var integer: j is 1;
+    var integer: qh is 1;
+    var integer: qt is 1;
+    var integer: curR is 0;
+    var integer: curC is 0;
+    var integer: nr is 0;
+    var integer: nc is 0;
+    var integer: di is 1;
+    var integer: size is 0;
+    var integer: mask is 0;
+    var integer: k is 0;
+    var integer: nmask is 0;
+    var integer: bitPos is 0;
+    var integer: cellIndex is 0;
+    var integer: INF is 1000000000;
+  begin
+    rows := length(grid);
+    if rows > 0 then
+      cols := length(grid[1]);
+    end if;
+    addRobotOrShelter(grid, rows, cols, '@', robotR, robotC);
+    addRobotOrShelter(grid, rows, cols, 'S', shelterR, shelterC);
+    n := length(robotR);
+    if n = 0 then
+      answer := 1;
+    else
+      distArr := (n * n) times -1;
+      for i range 1 to n do
+        dist := (rows * cols) times -1;
+        queueR := (rows * cols + 1) times 0;
+        queueC := (rows * cols + 1) times 0;
+        cellIndex := (robotR[i] - 1) * cols + robotC[i];
+        dist[cellIndex] := 0;
+        qh := 1;
+        qt := 1;
+        queueR[1] := robotR[i];
+        queueC[1] := robotC[i];
+        while qh <= qt do
+          curR := queueR[qh];
+          curC := queueC[qh];
+          incr(qh);
+          for di range 1 to 4 do
+            if di = 1 then
+              nr := curR - 1;
+              nc := curC;
+            elsif di = 2 then
+              nr := curR + 1;
+              nc := curC;
+            elsif di = 3 then
+              nr := curR;
+              nc := curC - 1;
+            else
+              nr := curR;
+              nc := curC + 1;
+            end if;
+            if nr >= 1 and nr <= rows and nc >= 1 and nc <= cols then
+              if grid[nr][nc] <> '#' then
+                cellIndex := (nr - 1) * cols + nc;
+                if dist[cellIndex] < 0 then
+                  dist[cellIndex] := dist[(curR - 1) * cols + curC] + 1;
+                  incr(qt);
+                  queueR[qt] := nr;
+                  queueC[qt] := nc;
+                end if;
+              end if;
+            end if;
+          end for;
+        end while;
+        for j range 1 to n do
+          distArr[(i - 1) * n + j] := dist[(shelterR[j] - 1) * cols + shelterC[j]];
+        end for;
+      end for;
+      size := 1 << n;
+      dp := size times INF;
+      dp[1] := 0;
+      for mask range 0 to size - 1 do
+        k := popCountOf(mask);
+        if k < n and dp[mask + 1] < INF then
+          for j range 1 to n do
+            bitPos := 1 << (j - 1);
+            if (mask div bitPos) mod 2 = 0 and distArr[k * n + j] >= 0 then
+              nmask := mask + bitPos;
+              if dp[mask + 1] + distArr[k * n + j] < dp[nmask + 1] then
+                dp[nmask + 1] := dp[mask + 1] + distArr[k * n + j];
+              end if;
+            end if;
+          end for;
+        end if;
+      end for;
+      answer := dp[size];
+    end if;
+  end func;
+
+const func string: partOne (in array string: lines) is func
+  result
+    var string: answer is "";
+  local
+    var array string: regio is 0 times "";
+    var string: line is "";
+    var bigInteger: product is bigInteger(1);
+    var integer: cost is 0;
+  begin
+    for line range lines do
+      line := trim(line);
+      if line = "" then
+        if length(regio) > 0 then
+          cost := regionCost(regio);
+          product *:= bigInteger(cost);
+          regio := 0 times "";
+        end if;
+      else
+        regio &:= line;
+      end if;
+    end for;
+    if length(regio) > 0 then
+      cost := regionCost(regio);
+      product *:= bigInteger(cost);
+    end if;
+    answer := str(product);
+  end func;
+const func integer: broadcastCost (in array string: grid) is func
+  result
+    var integer: answer is -1;
+  local
+    var integer: rows is 0;
+    var integer: cols is 0;
+    var integer: cells is 0;
+    var integer: n is 0;
+    var array integer: compId is 0 times 0;
+    var array integer: stackR is 0 times 0;
+    var array integer: stackC is 0 times 0;
+    var array integer: robotCell is 0 times 0;
+    var array integer: shelterCell is 0 times 0;
+    var array integer: distAll is 0 times 0;
+    var array integer: dist is 0 times 0;
+    var array integer: queueR is 0 times 0;
+    var array integer: queueC is 0 times 0;
+    var array integer: pos is 0 times 0;
+    var array integer: newPos is 0 times 0;
+    var array bigInteger: heapKey is 0 times bigInteger(0);
+    var array integer: heapF is 0 times 0;
+    var array integer: heapG is 0 times 0;
+    var bigSet: closed is bigSet.value;
+    var bigInteger: base is bigInteger(0);
+    var bigInteger: stateKey is bigInteger(0);
+    var bigInteger: tmpKey is bigInteger(0);
+    var bigInteger: popKey is bigInteger(0);
+    var integer: compCount is 0;
+    var integer: row is 1;
+    var integer: col is 1;
+    var integer: i is 1;
+    var integer: j is 1;
+    var integer: di is 1;
+    var integer: sp is 0;
+    var integer: qh is 1;
+    var integer: qt is 1;
+    var integer: curR is 0;
+    var integer: curC is 0;
+    var integer: nr is 0;
+    var integer: nc is 0;
+    var integer: cellId is 0;
+    var integer: robotHere is 0;
+    var integer: shelterHere is 0;
+    var integer: heapN is 0;
+    var integer: idx is 1;
+    var integer: parent is 0;
+    var integer: smallest is 0;
+    var integer: leftChild is 0;
+    var integer: rightChild is 0;
+    var integer: swapTmp is 0;
+    var bigInteger: swapKey is bigInteger(0);
+    var integer: g is 0;
+    var integer: ng is 0;
+    var integer: nf is 0;
+    var integer: h is 0;
+    var integer: atGoal is 0;
+    var boolean: foundGoal is FALSE;
+  begin
+    rows := length(grid);
+    if rows > 0 then
+      cols := length(grid[1]);
+    end if;
+    cells := rows * cols;
+    compId := cells times 0;
+    compCount := 0;
+    stackR := (cells + 1) times 0;
+    stackC := (cells + 1) times 0;
+    for row range 1 to rows do
+      for col range 1 to cols do
+        if grid[row][col] <> '#' then
+          cellId := (row - 1) * cols + col;
+          if compId[cellId] = 0 then
+            incr(compCount);
+            robotHere := 0;
+            shelterHere := 0;
+            sp := 1;
+            stackR[1] := row;
+            stackC[1] := col;
+            compId[cellId] := compCount;
+            while sp >= 1 do
+              curR := stackR[sp];
+              curC := stackC[sp];
+              decr(sp);
+              if grid[curR][curC] = '@' then
+                robotHere := (curR - 1) * cols + curC;
+              elsif grid[curR][curC] = 'S' then
+                shelterHere := (curR - 1) * cols + curC;
+              end if;
+              for di range 1 to 4 do
+                if di = 1 then
+                  nr := curR - 1;
+                  nc := curC;
+                elsif di = 2 then
+                  nr := curR + 1;
+                  nc := curC;
+                elsif di = 3 then
+                  nr := curR;
+                  nc := curC - 1;
+                else
+                  nr := curR;
+                  nc := curC + 1;
+                end if;
+                if nr >= 1 and nr <= rows and nc >= 1 and nc <= cols then
+                  if grid[nr][nc] <> '#' then
+                    if compId[(nr - 1) * cols + nc] = 0 then
+                      compId[(nr - 1) * cols + nc] := compCount;
+                      incr(sp);
+                      stackR[sp] := nr;
+                      stackC[sp] := nc;
+                    end if;
+                  end if;
+                end if;
+              end for;
+            end while;
+            if robotHere <> 0 then
+              robotCell &:= robotHere;
+              shelterCell &:= shelterHere;
+            end if;
+          end if;
+        end if;
+      end for;
+    end for;
+    n := length(robotCell);
+    if n > 0 then
+      distAll := (n * cells) times -1;
+      queueR := (cells + 1) times 0;
+      queueC := (cells + 1) times 0;
+      for i range 1 to n do
+        dist := cells times -1;
+        cellId := shelterCell[i];
+        dist[cellId] := 0;
+        qh := 1;
+        qt := 1;
+        queueR[1] := (cellId - 1) div cols + 1;
+        queueC[1] := (cellId - 1) mod cols + 1;
+        while qh <= qt do
+          curR := queueR[qh];
+          curC := queueC[qh];
+          incr(qh);
+          for di range 1 to 4 do
+            if di = 1 then
+              nr := curR - 1;
+              nc := curC;
+            elsif di = 2 then
+              nr := curR + 1;
+              nc := curC;
+            elsif di = 3 then
+              nr := curR;
+              nc := curC - 1;
+            else
+              nr := curR;
+              nc := curC + 1;
+            end if;
+            if nr >= 1 and nr <= rows and nc >= 1 and nc <= cols then
+              if grid[nr][nc] <> '#' then
+                cellId := (nr - 1) * cols + nc;
+                if dist[cellId] < 0 then
+                  dist[cellId] := dist[(curR - 1) * cols + curC] + 1;
+                  incr(qt);
+                  queueR[qt] := nr;
+                  queueC[qt] := nc;
+                end if;
+              end if;
+            end if;
+          end for;
+        end while;
+        for j range 1 to cells do
+          distAll[(i - 1) * cells + j] := dist[j];
+        end for;
+      end for;
+      pos := n times 0;
+      newPos := n times 0;
+      for i range 1 to n do
+        pos[i] := robotCell[i];
+      end for;
+      heapN := 0;
+      base := bigInteger(cells);
+      stateKey := bigInteger(0);
+      for i range 1 to n do
+        stateKey := stateKey * base + bigInteger(pos[i]);
+      end for;
+      h := 0;
+      for i range 1 to n do
+        if distAll[(i - 1) * cells + pos[i]] > h then
+          h := distAll[(i - 1) * cells + pos[i]];
+        end if;
+      end for;
+      incr(heapN);
+      if heapN > length(heapKey) then
+        heapKey &:= stateKey;
+        heapF &:= h;
+        heapG &:= 0;
+      else
+        heapKey[heapN] := stateKey;
+        heapF[heapN] := h;
+        heapG[heapN] := 0;
+      end if;
+      while heapN > 0 and not foundGoal do
+        popKey := heapKey[1];
+        g := heapG[1];
+        heapKey[1] := heapKey[heapN];
+        heapF[1] := heapF[heapN];
+        heapG[1] := heapG[heapN];
+        decr(heapN);
+        if heapN >= 1 then
+          idx := 1;
+          while idx * 2 <= heapN do
+            leftChild := idx * 2;
+            rightChild := leftChild + 1;
+            smallest := idx;
+            if heapF[leftChild] < heapF[smallest] or (heapF[leftChild] = heapF[smallest] and heapG[leftChild] > heapG[smallest]) then
+              smallest := leftChild;
+            end if;
+            if rightChild <= heapN then
+              if heapF[rightChild] < heapF[smallest] or (heapF[rightChild] = heapF[smallest] and heapG[rightChild] > heapG[smallest]) then
+                smallest := rightChild;
+              end if;
+            end if;
+            if smallest <> idx then
+              swapKey := heapKey[idx];
+              heapKey[idx] := heapKey[smallest];
+              heapKey[smallest] := swapKey;
+              swapTmp := heapF[idx];
+              heapF[idx] := heapF[smallest];
+              heapF[smallest] := swapTmp;
+              swapTmp := heapG[idx];
+              heapG[idx] := heapG[smallest];
+              heapG[smallest] := swapTmp;
+              idx := smallest;
+            else
+              idx := heapN + 1;
+            end if;
+          end while;
+        end if;
+        if not (popKey in closed) then
+          incl(closed, popKey);
+          tmpKey := popKey;
+          for i range n downto 1 do
+            pos[i] := integer(tmpKey mod base);
+            tmpKey := tmpKey div base;
+          end for;
+          atGoal := 1;
+          for i range 1 to n do
+            if pos[i] <> shelterCell[i] then
+              atGoal := 0;
+            end if;
+          end for;
+          if atGoal = 1 then
+            foundGoal := TRUE;
+            answer := g;
+          else
+            for di range 1 to 4 do
+              for i range 1 to n do
+                curR := (pos[i] - 1) div cols + 1;
+                curC := (pos[i] - 1) mod cols + 1;
+                if di = 1 then
+                  nr := curR - 1;
+                  nc := curC;
+                elsif di = 2 then
+                  nr := curR + 1;
+                  nc := curC;
+                elsif di = 3 then
+                  nr := curR;
+                  nc := curC - 1;
+                else
+                  nr := curR;
+                  nc := curC + 1;
+                end if;
+                if nr >= 1 and nr <= rows and nc >= 1 and nc <= cols and grid[nr][nc] <> '#' then
+                  newPos[i] := (nr - 1) * cols + nc;
+                else
+                  newPos[i] := pos[i];
+                end if;
+              end for;
+              if newPos <> pos then
+                ng := g + 1;
+                h := 0;
+                for i range 1 to n do
+                  if distAll[(i - 1) * cells + newPos[i]] > h then
+                    h := distAll[(i - 1) * cells + newPos[i]];
+                  end if;
+                end for;
+                nf := ng + h;
+                stateKey := bigInteger(0);
+                for i range 1 to n do
+                  stateKey := stateKey * base + bigInteger(newPos[i]);
+                end for;
+                if not (stateKey in closed) then
+                  incr(heapN);
+                  if heapN > length(heapKey) then
+                    heapKey &:= stateKey;
+                    heapF &:= nf;
+                    heapG &:= ng;
+                  else
+                    heapKey[heapN] := stateKey;
+                    heapF[heapN] := nf;
+                    heapG[heapN] := ng;
+                  end if;
+                  idx := heapN;
+                  while idx > 1 do
+                    parent := idx div 2;
+                    if heapF[idx] < heapF[parent] or (heapF[idx] = heapF[parent] and heapG[idx] > heapG[parent]) then
+                      swapKey := heapKey[idx];
+                      heapKey[idx] := heapKey[parent];
+                      heapKey[parent] := swapKey;
+                      swapTmp := heapF[idx];
+                      heapF[idx] := heapF[parent];
+                      heapF[parent] := swapTmp;
+                      swapTmp := heapG[idx];
+                      heapG[idx] := heapG[parent];
+                      heapG[parent] := swapTmp;
+                      idx := parent;
+                    else
+                      idx := 1;
+                    end if;
+                  end while;
+                end if;
+              end if;
+            end for;
+          end if;
+        end if;
+      end while;
+    end if;
+  end func;
+
+const func string: partTwo (in array string: lines) is func
+  result
+    var string: answer is "";
+  local
+    var array string: regio is 0 times "";
+    var string: line is "";
+    var bigInteger: product is bigInteger(1);
+    var integer: cost is 0;
+  begin
+    for line range lines do
+      line := trim(line);
+      if line = "" then
+        if length(regio) > 0 then
+          cost := broadcastCost(regio);
+          product *:= bigInteger(cost);
+          regio := 0 times "";
+        end if;
+      else
+        regio &:= line;
+      end if;
+    end for;
+    if length(regio) > 0 then
+      cost := broadcastCost(regio);
+      product *:= bigInteger(cost);
+    end if;
+    answer := str(product);
+  end func;
