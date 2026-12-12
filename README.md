@@ -15,7 +15,7 @@ drive the Seed7 interpreter instead of Rust binaries.
 > WebAssembly. Everything runs locally in your browser, and your input is never uploaded.
 
 <!-- status:start -->
-**21 ⭐** — verified against the example from each puzzle (`python aoc.py check`, run by CI on every push).
+**24 ⭐** — every part is run against the puzzle's example by CI on each push (`python aoc.py check`); parts the example cannot check count once adventofcode.com accepted them.
 
 | Day | Part 1 | Part 2 | Solution |
 | --: | :----: | :----: | -------- |
@@ -24,15 +24,15 @@ drive the Seed7 interpreter instead of Rust binaries.
 | [3](https://adventofcode.com/2026/day/3) | ⭐ | ⭐ | [day03.sd7](solutions/day03.sd7) |
 | [4](https://adventofcode.com/2026/day/4) | ⭐ | ⭐ | [day04.sd7](solutions/day04.sd7) |
 | [5](https://adventofcode.com/2026/day/5) | ⭐ | ⭐ | [day05.sd7](solutions/day05.sd7) |
-| [6](https://adventofcode.com/2026/day/6) | ⭐ | — | [day06.sd7](solutions/day06.sd7) |
-| [7](https://adventofcode.com/2026/day/7) | ⭐ | — | [day07.sd7](solutions/day07.sd7) |
-| [8](https://adventofcode.com/2026/day/8) | ⭐ | ❔ | [day08.sd7](solutions/day08.sd7) |
+| [6](https://adventofcode.com/2026/day/6) | ⭐ | ⭐ | [day06.sd7](solutions/day06.sd7) |
+| [7](https://adventofcode.com/2026/day/7) | ⭐ | ⭐ | [day07.sd7](solutions/day07.sd7) |
+| [8](https://adventofcode.com/2026/day/8) | ⭐ | ⭐ | [day08.sd7](solutions/day08.sd7) |
 | [9](https://adventofcode.com/2026/day/9) | ⭐ | ⭐ | [day09.sd7](solutions/day09.sd7) |
 | [10](https://adventofcode.com/2026/day/10) | ⭐ | ⭐ | [day10.sd7](solutions/day10.sd7) |
 | [11](https://adventofcode.com/2026/day/11) | ⭐ | ⭐ | [day11.sd7](solutions/day11.sd7) |
 | [12](https://adventofcode.com/2026/day/12) | ⭐ | ⭐ | [day12.sd7](solutions/day12.sd7) |
 
-⭐ example answer matches · ❌ wrong answer · 💥 crashed · — not solved yet · ❔ no expected answer
+⭐ solved (example answer matches, or accepted by AoC where the example cannot check it) · ❌ wrong answer · 💥 crashed · — not solved yet · ❔ no expected answer
 <!-- status:end -->
 
 ## Setup
@@ -70,7 +70,8 @@ python aoc.py test 1
 python aoc.py solve 1
 
 # submit part 1 (runs your solution and submits its "Part 1:" output, or pass an explicit answer).
-# On success the puzzle text is re-fetched, so part 2 shows up in data/puzzles/day01.txt.
+# On success the puzzle text is re-fetched, so part 2 shows up in data/puzzles/day01.txt, and
+# "part1_solved": true is recorded in data/answers/day01.json (commit it).
 python aoc.py submit 1 1
 python aoc.py read 1          # now includes part two
 python aoc.py submit 1 2
@@ -84,6 +85,11 @@ python aoc.py all
 # test every day against its example and print the status table (--readme also writes it
 # into the Status section above; exits 1 if a day gives a wrong answer or crashes)
 python aoc.py check --readme
+
+# after solving on the website instead of with `submit`: record which parts adventofcode.com
+# shows as solved in data/answers/dayNN.json. The Status table counts a part the example cannot
+# check (no expected example answer, or the solution prints "?" for it) once it is recorded.
+python aoc.py stars
 ```
 
 All commands accept `--year YYYY` (defaults to 2026, or `$AOC_YEAR`).
@@ -97,7 +103,7 @@ solutions/dayNN.sd7   one Seed7 program per day; reads argv(PROGRAM)[1], prints 
 data/inputs/          personal puzzle input per day (gitignored, not shared)
 data/examples/         the small example from the puzzle text, pasted in by hand (committed)
 data/puzzles/          downloaded puzzle statement, text-only (gitignored, not shared)
-data/answers/          expected example answers per day, used by `test` (committed)
+data/answers/          expected example answers per day, used by `test`, plus which parts AoC accepted (committed)
 aoc.py                 the harness itself
 web/index.html         the in-browser solver page (published to GitHub Pages)
 web/app.css            its Tailwind CSS + daisyUI source (web/package.json pins the versions)

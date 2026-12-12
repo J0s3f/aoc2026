@@ -6,7 +6,10 @@ Commands:
   download <day> [--year Y]                 fetch puzzle input + statement from adventofcode.com
   read     <day> [--year Y]                 print the saved puzzle statement
   fetch    <day> [--year Y]                 refresh the puzzle text (shows part 2 once part 1 is solved)
-  submit   <day> <1|2> [answer] [--year Y]  submit an answer (default: run the solution and submit its output)
+  submit   <day> <1|2> [answer] [--year Y]  submit an answer (default: run the solution and submit its output);
+                                            a correct one is recorded as solved in data/answers/dayNN.json
+  stars    [--year Y]                        record which parts adventofcode.com shows as solved, for every
+                                            scaffolded day, in data/answers/dayNN.json (commit them)
   today                                      scaffold + download for the current December day
   solve    <day> [--year Y] [--example]      run one day, print Part 1 / Part 2 + timing
   test     <day> [--year Y]                  run one day against the example, check against data/answers
@@ -205,6 +208,7 @@ def cmd_submit(day: int, year: int, part: int, answer: str | None) -> bool:
 
     if "That's the right answer" in reply:
         print("CORRECT")
+        mark_solved(day, {part})
         cmd_fetch(day, year)
         return True
     if "not the right answer" in reply:
@@ -216,6 +220,41 @@ def cmd_submit(day: int, year: int, part: int, answer: str | None) -> bool:
     else:
         print("UNRECOGNIZED REPLY:\n" + reply)
     return False
+
+
+def mark_solved(day: int, parts: set[int]) -> bool:
+    """Record in data/answers/dayNN.json that AoC accepted these parts; True if it changed.
+    Only the fact is stored (never the answer), so `check` can show the star even for a
+    part whose example cannot be checked (no expected example answer, or the solution
+    prints "?" on the example because the puzzle's part 2 does not apply to it)."""
+    answers_file = ANSWERS / f"day{day_str(day)}.json"
+    answers = json.loads(answers_file.read_text()) if answers_file.exists() else {}
+    before = dict(answers)
+    for part in parts:
+        answers[f"part{part}_solved"] = True
+    if answers == before:
+        return False
+    ANSWERS.mkdir(parents=True, exist_ok=True)
+    answers_file.write_text(json.dumps(answers, indent=2) + "\n")
+    return True
+
+
+def solved_on_aoc(day: int, year: int, session: str) -> set[int]:
+    """Which parts of a day the session's account has solved, read from the puzzle page."""
+    html = http_get(f"https://adventofcode.com/{year}/day/{day}", session).decode("utf-8", "replace")
+    if "Both parts of this puzzle are complete" in html:
+        return {1, 2}  # also covers a free last-day part 2, which has no answer of its own
+    return set(range(1, min(html.count("Your puzzle answer was"), 2) + 1))
+
+
+def cmd_stars(year: int) -> None:
+    session = get_session()
+    for day in scaffolded_days():
+        parts = solved_on_aoc(day, year, session)
+        changed = mark_solved(day, parts)
+        shown = ", ".join(f"part {p}" for p in sorted(parts)) or "nothing"
+        print(f"day {day}: {shown} solved{' (recorded)' if changed else ''}")
+        time.sleep(0.5)  # be gentle with adventofcode.com
 
 
 def cmd_today() -> None:
@@ -339,7 +378,8 @@ def cmd_all(year: int) -> None:
 
 # per-part outcome of `check`: (README symbol, counts as a CI failure)
 STATUS_SYMBOLS = {
-    "solved": ("⭐", False),     # example output matches data/answers
+    "solved": ("⭐", False),     # example output matches data/answers, or (where the example
+                                #   cannot check it) data/answers records it as solved on AoC
     "wrong": ("❌", True),       # example output differs from data/answers
     "error": ("💥", True),       # the solution crashed / printed nothing
     "unsolved": ("—", False),   # solution still prints "?" (template default)
@@ -349,11 +389,23 @@ STATUS_SYMBOLS = {
 
 def check_day(day: int) -> list[str]:
     """Run one day against its example; return the status of part 1 and part 2."""
+    answers_file = ANSWERS / f"day{day_str(day)}.json"
+    expected = json.loads(answers_file.read_text()) if answers_file.exists() else {}
+    result = check_example(day, expected)
+    # A part the example cannot check still gets its star once AoC accepted it
+    # (`aoc.py submit` / `aoc.py stars` record that). A wrong answer or a crash on
+    # the example is never hidden by this.
+    return [
+        "solved" if status in ("unsolved", "unchecked") and expected.get(f"part{n}_solved")
+        else status
+        for n, status in zip((1, 2), result)
+    ]
+
+
+def check_example(day: int, expected: dict) -> list[str]:
     example_file = EXAMPLES / f"day{day_str(day)}.txt"
     if not example_file.exists() or example_file.stat().st_size == 0:
         return ["unchecked", "unchecked"]
-    answers_file = ANSWERS / f"day{day_str(day)}.json"
-    expected = json.loads(answers_file.read_text()) if answers_file.exists() else {}
 
     parts, _, err = run_seed7(SOLUTIONS / f"day{day_str(day)}.sd7", example_file)
     result = []
@@ -380,8 +432,9 @@ def check_day(day: int) -> list[str]:
 def status_table(year: int, statuses: dict[int, list[str]]) -> str:
     stars = sum(s == "solved" for parts in statuses.values() for s in parts)
     lines = [
-        f"**{stars} ⭐** — verified against the example from each puzzle "
-        "(`python aoc.py check`, run by CI on every push).",
+        f"**{stars} ⭐** — every part is run against the puzzle's example by CI on each push "
+        "(`python aoc.py check`); parts the example cannot check count once adventofcode.com "
+        "accepted them.",
         "",
         "| Day | Part 1 | Part 2 | Solution |",
         "| --: | :----: | :----: | -------- |",
@@ -395,7 +448,8 @@ def status_table(year: int, statuses: dict[int, list[str]]) -> str:
         )
     lines += [
         "",
-        "⭐ example answer matches · ❌ wrong answer · 💥 crashed · — not solved yet · ❔ no expected answer",
+        "⭐ solved (example answer matches, or accepted by AoC where the example cannot check it) "
+        "· ❌ wrong answer · 💥 crashed · — not solved yet · ❔ no expected answer",
     ]
     return "\n".join(lines) + "\n"
 
@@ -460,6 +514,8 @@ def main() -> None:
     p = sub.add_parser("check")
     p.add_argument("--readme", action="store_true", help="write the status table into README.md")
 
+    sub.add_parser("stars")
+
     args = parser.parse_args()
 
     if args.command == "scaffold":
@@ -483,6 +539,8 @@ def main() -> None:
         cmd_all(args.year)
     elif args.command == "check":
         sys.exit(0 if cmd_check(args.year, args.readme) else 1)
+    elif args.command == "stars":
+        cmd_stars(args.year)
 
 
 if __name__ == "__main__":
