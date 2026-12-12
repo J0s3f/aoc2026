@@ -1,0 +1,114 @@
+$ include "seed7_05.s7i";
+$ include "../lib/aoc.s7i";
+$ include "bigint.s7i";
+
+const func string: password (in array string: lines) is func
+  result
+    var string: answer is "?";
+  local
+    var array string: rows is 0 times "";
+    var string: line is "";
+    var array string: fields is 0 times "";
+    var string: current is "";
+    var integer: firstPos is 1;
+    var integer: passLength is 1;
+    var integer: needed is 1;
+    var integer: n is 1;
+    var integer: i is 1;
+  begin
+    rows := trimmedLines(lines);
+    for line range rows do
+      fields := split(line, ": ");
+      if fields[1] = "Seed" then
+        current := trim(fields[2]);
+      elsif fields[1] = "Password start" then
+        firstPos := integer(fields[2]);
+      elsif fields[1] = "Password length" then
+        passLength := integer(fields[2]);
+      end if;
+    end for;
+    needed := firstPos + passLength - 1;
+    n := 1;
+    while length(current) < needed do
+      for i range 1 to n do
+        current &:= current[n + n - i];
+      end for;
+      incr(n);
+    end while;
+    answer := current[firstPos .. needed];
+  end func;
+
+const func string: partOne (in array string: lines) is func
+  result
+    var string: answer is "?";
+  begin
+    answer := password(lines);
+  end func;
+
+const func char: charAt (in string: seed, in bigInteger: targetPos) is func
+  result
+    var char: resultChar is ' ';
+  local
+    var bigInteger: walkPos is bigInteger(0);
+    var bigInteger: seedSizeBig is bigInteger(0);
+    var bigInteger: stepNo is bigInteger(1);
+    var bigInteger: prevSize is bigInteger(0);
+    var bigInteger: offsetInStep is bigInteger(0);
+    var bigInteger: discriminant is bigInteger(0);
+    var bigInteger: rootValue is bigInteger(0);
+    var integer: seedSize is 0;
+  begin
+    seedSize := length(seed);
+    walkPos := targetPos;
+    seedSizeBig := bigInteger(seedSize);
+    while walkPos > seedSizeBig do
+      discriminant := bigInteger(1) + (walkPos - seedSizeBig) * bigInteger(8);
+      rootValue := sqrt(discriminant);
+      stepNo := (rootValue - bigInteger(1)) div bigInteger(2);
+      if stepNo < bigInteger(1) then
+        stepNo := bigInteger(1);
+      end if;
+      while seedSizeBig + stepNo * (stepNo + bigInteger(1)) div bigInteger(2) < walkPos do
+        incr(stepNo);
+      end while;
+      while stepNo > bigInteger(1) and
+          seedSizeBig + (stepNo - bigInteger(1)) * stepNo div bigInteger(2) >= walkPos do
+        decr(stepNo);
+      end while;
+      prevSize := seedSizeBig + (stepNo - bigInteger(1)) * stepNo div bigInteger(2);
+      offsetInStep := walkPos - prevSize;
+      walkPos := stepNo + stepNo - offsetInStep;
+    end while;
+    resultChar := seed[integer(walkPos)];
+  end func;
+
+
+
+const func string: partTwo (in array string: lines) is func
+  result
+    var string: answer is "?";
+  local
+    var array string: rows is 0 times "";
+    var string: line is "";
+    var array string: fields is 0 times "";
+    var string: seed is "";
+    var bigInteger: start is bigInteger(0);
+    var integer: passLength is 1;
+    var integer: i is 1;
+  begin
+    rows := trimmedLines(lines);
+    for line range rows do
+      fields := split(line, ": ");
+      if fields[1] = "Seed" then
+        seed := trim(fields[2]);
+      elsif fields[1] = "Password start" then
+        start := bigInteger(fields[2]) + bigInteger("100000000000000");
+      elsif fields[1] = "Password length" then
+        passLength := integer(fields[2]);
+      end if;
+    end for;
+    answer := "";
+    for i range 1 to passLength do
+      answer &:= charAt(seed, start + bigInteger(i - 1));
+    end for;
+  end func;
