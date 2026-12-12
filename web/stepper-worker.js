@@ -1,9 +1,9 @@
-// Runs the Seed7 interpreter (s7.js, built with Emscripten and the step tracer from
+// Runs the Seed7 interpreter (s7step.js, built with Emscripten and the step tracer from
 // ci/seed7-stepper) once. The page normally loads this file as a worker and creates a new
 // one for every run: the interpreter shuts its runtime down when the program ends
 // (EXIT_RUNTIME). Where a worker's stack is too small for the interpreter (Chromium gives
-// worker threads about 500 KB, and parsing the Seed7 library alone needs about 400 KB of
-// it), the page loads this file in a hidden iframe instead and calls s7stepStart directly.
+// worker threads about 500 KB; a deeply recursive Seed7 program can need more than that),
+// the page loads this file in a hidden iframe instead and calls s7stepStart directly.
 //
 // Job:  { module: WebAssembly.Module (compiled s7.wasm), script: URL of s7.js,
 //         lib: { "seed7_05.s7i": text, ... }, files: { "solutions/day01.sd7": text,

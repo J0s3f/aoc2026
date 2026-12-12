@@ -28,10 +28,10 @@ window.Stepper = (() => {
   let assets = null;
   function loadAssets() {
     if (!assets) {
-      const wasm = fetch("s7/s7.wasm").then(res => {
-        if (!res.ok) throw new Error("s7.wasm: HTTP " + res.status);
+      const wasm = fetch("s7/s7step.wasm").then(res => {
+        if (!res.ok) throw new Error("s7step.wasm: HTTP " + res.status);
         return WebAssembly.compileStreaming
-          ? WebAssembly.compileStreaming(res).catch(() => fetch("s7/s7.wasm")
+          ? WebAssembly.compileStreaming(res).catch(() => fetch("s7/s7step.wasm")
             .then(r => r.arrayBuffer()).then(b => WebAssembly.compile(b)))
           : res.arrayBuffer().then(b => WebAssembly.compile(b));
       });
@@ -61,17 +61,18 @@ window.Stepper = (() => {
 
   // ---------- running the interpreter ----------
 
-  // The interpreter runs in a worker, so the page stays responsive. Its recursive parser
-  // needs 400-500 KB of the JavaScript engine's stack, though, and some browsers (Chromium
-  // on Android) give workers less. After a stack overflow in a worker, before the program
-  // wrote anything, it runs on the page's own thread (in a hidden iframe) from then on,
-  // like the compiled programs: there it has about 1 MB, but the page cannot react while
-  // it runs. ?runner=page in the URL forces that.
+  // The interpreter runs in a worker, so the page stays responsive. Workers get less of
+  // the JavaScript engine's stack (about 500 KB in Chromium on Android); the interpreter
+  // as linked for the page needs about 75 KB, but a deeply recursive solution can need
+  // more. After a stack overflow in a worker, before the program wrote anything, it runs
+  // on the page's own thread (in a hidden iframe) from then on, like the compiled
+  // programs: there it has about 1 MB, but the page cannot react while it runs.
+  // ?runner=page in the URL forces that.
   let runOnPage = new URLSearchParams(location.search).get("runner") === "page";
   const STACK_OVERFLOW = /call stack|too much recursion|stack overflow/i;
 
   function runInterpreter(job, handlers) {
-    job = { ...job, script: new URL("s7/s7.js", location.href).href };
+    job = { ...job, script: new URL("s7/s7step.js", location.href).href };
     let current = null, stopped = false, wroteSomething = false;
     const relay = data => {
       if (stopped) return;

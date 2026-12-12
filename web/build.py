@@ -13,15 +13,17 @@ dayNN.js/.wasm into <out>/wasm/, then runs the compiled program under node again
 data/examples/dayNN.txt and compares the result with data/answers/dayNN.json, so a
 broken wasm build fails CI instead of silently landing on the page.
 
-For the step-through debugger it also copies the Seed7 interpreter (bin/s7.js + s7.wasm,
-debug info stripped), the library files the solutions include (s7/lib.json) and the
-sources (src/), and runs every day once in that interpreter with step tracing under node,
-checking the answers again and that the trace is complete.
+For the step-through debugger it also copies the Seed7 interpreter (bin/s7step.js + .wasm,
+linked for the page by ci/build-seed7.sh), the library files the solutions include
+(s7/lib.json) and the sources (src/), and runs every day once in that interpreter with step
+tracing under node, checking the answers again and that the trace is complete.
+
+The days are compiled with `s7c -c web` (bin/cc_conf_web.prop, also from ci/build-seed7.sh):
+linked with -O3, without debug info and ASYNCIFY, which only keyboard/graphics input needs.
 """
 
 import argparse
 import json
-import os
 import re
 import shutil
 import struct
@@ -39,12 +41,14 @@ LIB = ROOT / "lib"
 PART_RE = re.compile(r"^Part\s+([12])\s*:\s*(.*)$")
 INCLUDE_RE = re.compile(r'\binclude\s+"([^"]+)"')
 NODE = ["node", "--stack-size=8192"]
+TRACE_STACK_KB = 250
 
 
 def compile_day(seed7: Path, src: Path, out_dir: Path) -> None:
+    # -c web: bin/cc_conf_web.prop, link flags for the page (see ci/build-seed7.sh)
     subprocess.run(
         [*NODE, str(seed7 / "bin" / "s7c.js"),
-         "-l", str(seed7 / "lib"), "-b", str(seed7 / "bin"),
+         "-l", str(seed7 / "lib"), "-b", str(seed7 / "bin"), "-c", "web",
          "-O2", src.relative_to(ROOT).as_posix()],
         cwd=ROOT, check=True,
     )
@@ -114,38 +118,42 @@ def library_closure(seed7_lib: Path) -> dict[str, str]:
     return seen
 
 
+def check_web_build(seed7: Path) -> None:
+    """ci/build-seed7.sh links bin/s7step.js (the interpreter with the step tracer) and
+    writes bin/cc_conf_web.prop (s7c link flags) for the page: optimized, no ASYNCIFY."""
+    bin_dir = seed7 / "bin"
+    missing = [n for n in ("s7step.js", "s7step.wasm", "cc_conf_web.prop") if not (bin_dir / n).exists()]
+    if missing:
+        sys.exit(f"error: {bin_dir} has no {', '.join(missing)}; build Seed7 with ci/build-seed7.sh")
+    if "s7step_count" not in (bin_dir / "s7step.js").read_text(encoding="utf-8"):
+        sys.exit(f"error: {bin_dir}/s7step.js has no step tracer; build Seed7 with ci/build-seed7.sh")
+
+
 def copy_interpreter(seed7: Path, out: Path) -> None:
-    """s7.js/s7.wasm (the interpreter with the step tracer) and the library bundle."""
+    """s7step.js/s7step.wasm (the interpreter with the step tracer) and the library bundle."""
     s7_dir = out / "s7"
     s7_dir.mkdir()
-    js = (seed7 / "bin" / "s7.js").read_text(encoding="utf-8")
-    if "s7step_count" not in js:
-        sys.exit(f"error: {seed7}/bin/s7.js has no step tracer; build Seed7 with ci/build-seed7.sh")
-    (s7_dir / "s7.js").write_text(js, encoding="utf-8")
-    wasm_opt = shutil.which("wasm-opt") or (
-        os.environ.get("EMSDK") and str(Path(os.environ["EMSDK"]) / "upstream" / "bin" / "wasm-opt"))
-    if wasm_opt and Path(wasm_opt).exists():
-        subprocess.run([wasm_opt, "--strip-debug", "--strip-producers",
-                        str(seed7 / "bin" / "s7.wasm"), "-o", str(s7_dir / "s7.wasm")], check=True)
-    else:
-        print("note: wasm-opt not found, copying s7.wasm with its debug info", flush=True)
-        shutil.copy2(seed7 / "bin" / "s7.wasm", s7_dir / "s7.wasm")
+    for name in ("s7step.js", "s7step.wasm"):
+        shutil.copy2(seed7 / "bin" / name, s7_dir / name)
     lib = library_closure(seed7 / "lib")
     (s7_dir / "lib.json").write_text(json.dumps(lib, separators=(",", ":")), encoding="utf-8")
-    print(f"interpreter: s7.wasm {(s7_dir / 's7.wasm').stat().st_size // 1024} KiB, "
+    print(f"interpreter: s7step.wasm {(s7_dir / 's7step.wasm').stat().st_size // 1024} KiB, "
           f"{len(lib)} library files", flush=True)
 
 
 def trace_test(seed7: Path, out: Path, day: str) -> list[str]:
     """Run the day in the interpreter with step tracing (under node, like the page does in a
-    worker) on the example; check the answers and that the trace files are complete."""
+    worker) on the example; check the answers and that the trace files are complete.
+    It runs with TRACE_STACK_KB of stack: browsers give a worker ~500 KB (Chromium on
+    Android), and the interpreter needs ~75 KB, so this catches a build that needs much more."""
     example = EXAMPLES / f"day{day}.txt"
     if not example.exists() or example.stat().st_size == 0:
         return []
     with tempfile.TemporaryDirectory() as tmp:
         trace = Path(tmp) / "trace.jsonl"
         proc = subprocess.run(
-            [*NODE, str(out / "s7" / "s7.js"), "-q", "-l", str(seed7 / "lib"),
+            ["node", f"--stack-size={TRACE_STACK_KB}", str(out / "s7" / "s7step.js"),
+             "-q", "-l", str(seed7 / "lib"),
              "-y", f"200000:{trace.as_posix()}", "-Y", ROOT.as_posix() + "/",
              f"solutions/day{day}.sd7", example.relative_to(ROOT).as_posix()],
             cwd=ROOT, capture_output=True, text=True,
@@ -188,6 +196,7 @@ def main() -> None:
 
     if not args.page_only:
         check_emcc_env(args.seed7.expanduser().resolve())
+        check_web_build(args.seed7.expanduser().resolve())
 
     out = args.out.resolve()
     shutil.rmtree(out, ignore_errors=True)
