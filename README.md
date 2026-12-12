@@ -15,7 +15,7 @@ drive the Seed7 interpreter instead of Rust binaries.
 > WebAssembly. Everything runs locally in your browser, and your input is never uploaded.
 
 <!-- status:start -->
-**17 ⭐** — verified against the example from each puzzle (`python aoc.py check`, run by CI on every push).
+**19 ⭐** — verified against the example from each puzzle (`python aoc.py check`, run by CI on every push).
 
 | Day | Part 1 | Part 2 | Solution |
 | --: | :----: | :----: | -------- |
@@ -29,6 +29,7 @@ drive the Seed7 interpreter instead of Rust binaries.
 | [8](https://adventofcode.com/2026/day/8) | ⭐ | ❔ | [day08.sd7](solutions/day08.sd7) |
 | [9](https://adventofcode.com/2026/day/9) | ⭐ | ⭐ | [day09.sd7](solutions/day09.sd7) |
 | [10](https://adventofcode.com/2026/day/10) | ⭐ | ⭐ | [day10.sd7](solutions/day10.sd7) |
+| [11](https://adventofcode.com/2026/day/11) | ⭐ | ⭐ | [day11.sd7](solutions/day11.sd7) |
 
 ⭐ example answer matches · ❌ wrong answer · 💥 crashed · — not solved yet · ❔ no expected answer
 <!-- status:end -->
